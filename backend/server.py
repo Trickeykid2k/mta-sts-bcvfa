@@ -1125,6 +1125,237 @@ Last Updated: January 2025
     return terms
 
 
+# ============ BULK IMPORT ENDPOINTS ============
+class BulkStationImport(BaseModel):
+    stations: List[dict]  # name, company_id, battalion_id, zone_id
+
+class BulkApparatusImport(BaseModel):
+    apparatus: List[dict]  # name, apparatus_type, station_id, company_id, max_positions
+
+class BulkPersonnelImport(BaseModel):
+    personnel: List[dict]  # email, name, losap_number, phone, admin_level, company_ids, credentials
+
+@api_router.post("/bulk/stations")
+async def bulk_import_stations(data: BulkStationImport, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Bulk import stations (County-Wide only)"""
+    now = datetime.now(timezone.utc).isoformat()
+    results = {"success": 0, "failed": 0, "errors": []}
+    
+    for station_data in data.stations:
+        try:
+            if not station_data.get("name") or not station_data.get("company_id"):
+                results["failed"] += 1
+                results["errors"].append(f"Missing name or company_id: {station_data}")
+                continue
+            
+            station = {
+                "station_id": f"sta_{uuid.uuid4().hex[:8]}",
+                "name": station_data["name"],
+                "company_id": station_data["company_id"],
+                "battalion_id": station_data.get("battalion_id"),
+                "zone_id": station_data.get("zone_id"),
+                "tv_display_url": None,
+                "created_at": now
+            }
+            await db.stations.insert_one(station)
+            results["success"] += 1
+        except Exception as e:
+            results["failed"] += 1
+            results["errors"].append(f"Error importing {station_data.get('name', 'unknown')}: {str(e)}")
+    
+    return results
+
+@api_router.post("/bulk/apparatus")
+async def bulk_import_apparatus(data: BulkApparatusImport, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Bulk import apparatus (County-Wide only)"""
+    now = datetime.now(timezone.utc).isoformat()
+    results = {"success": 0, "failed": 0, "errors": []}
+    
+    for app_data in data.apparatus:
+        try:
+            if not app_data.get("name") or not app_data.get("station_id") or not app_data.get("company_id"):
+                results["failed"] += 1
+                results["errors"].append(f"Missing required fields: {app_data}")
+                continue
+            
+            apparatus = {
+                "apparatus_id": f"app_{uuid.uuid4().hex[:8]}",
+                "name": app_data["name"],
+                "apparatus_type": app_data.get("apparatus_type", "Engine"),
+                "station_id": app_data["station_id"],
+                "company_id": app_data["company_id"],
+                "status": ApparatusStatus.OFF_DUTY.value,
+                "max_positions": app_data.get("max_positions", 4),
+                "current_crew": [],
+                "crew_leader_id": None,
+                "created_at": now
+            }
+            await db.apparatus.insert_one(apparatus)
+            results["success"] += 1
+        except Exception as e:
+            results["failed"] += 1
+            results["errors"].append(f"Error importing {app_data.get('name', 'unknown')}: {str(e)}")
+    
+    return results
+
+@api_router.post("/bulk/personnel")
+async def bulk_import_personnel(data: BulkPersonnelImport, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Bulk import personnel (County-Wide only)"""
+    now = datetime.now(timezone.utc).isoformat()
+    results = {"success": 0, "failed": 0, "errors": [], "created_users": []}
+    
+    for person_data in data.personnel:
+        try:
+            if not person_data.get("email") or not person_data.get("name"):
+                results["failed"] += 1
+                results["errors"].append(f"Missing email or name: {person_data}")
+                continue
+            
+            # Check if user already exists
+            existing = await db.users.find_one({"email": person_data["email"]}, {"_id": 0})
+            if existing:
+                results["failed"] += 1
+                results["errors"].append(f"User already exists: {person_data['email']}")
+                continue
+            
+            user_id = f"user_{uuid.uuid4().hex[:12]}"
+            new_user = {
+                "user_id": user_id,
+                "email": person_data["email"],
+                "name": person_data["name"],
+                "picture": None,
+                "losap_number": person_data.get("losap_number"),
+                "phone": person_data.get("phone"),
+                "admin_level": person_data.get("admin_level", "member"),
+                "company_ids": person_data.get("company_ids", []),
+                "battalion_id": person_data.get("battalion_id"),
+                "zone_id": person_data.get("zone_id"),
+                "station_id": person_data.get("station_id"),
+                "credentials": person_data.get("credentials", {"ems": [], "fire": [], "specialty": [], "driver": [], "officer": []}),
+                "devices": [],
+                "terms_accepted": False,
+                "is_suspended": False,
+                "available_from_home": False,
+                "created_at": now
+            }
+            await db.users.insert_one(new_user)
+            results["success"] += 1
+            results["created_users"].append({"email": person_data["email"], "user_id": user_id})
+        except Exception as e:
+            results["failed"] += 1
+            results["errors"].append(f"Error importing {person_data.get('email', 'unknown')}: {str(e)}")
+    
+    return results
+
+
+# ============ DASHBOARD CONFIGURATION ============
+class DashboardWidget(BaseModel):
+    widget_id: str
+    widget_type: str  # stats, apparatus_grid, pass_on_logs, notifications, nearby_stations
+    title: str
+    enabled: bool = True
+    position: int = 0
+    config: Dict[str, Any] = {}
+
+class DashboardConfig(BaseModel):
+    admin_level: str  # member, crew_leader, station, officer, district, county_wide
+    widgets: List[DashboardWidget]
+    layout: str = "grid"  # grid, list
+    refresh_interval: int = 30  # seconds
+    theme: Dict[str, Any] = {}
+
+@api_router.get("/dashboard-config/{admin_level}")
+async def get_dashboard_config(admin_level: str, user: UserBase = Depends(get_current_user)):
+    """Get dashboard configuration for a specific admin level"""
+    config = await db.dashboard_configs.find_one({"admin_level": admin_level}, {"_id": 0})
+    
+    if not config:
+        # Return default configuration
+        default_widgets = [
+            {"widget_id": "stats", "widget_type": "stats", "title": "Overview Stats", "enabled": True, "position": 0, "config": {}},
+            {"widget_id": "apparatus_grid", "widget_type": "apparatus_grid", "title": "Apparatus Status", "enabled": True, "position": 1, "config": {}},
+            {"widget_id": "notifications", "widget_type": "notifications", "title": "Recent Notifications", "enabled": True, "position": 2, "config": {"limit": 5}},
+        ]
+        
+        # Add level-specific widgets
+        if admin_level in ["station", "district", "county_wide"]:
+            default_widgets.append({"widget_id": "pass_on_logs", "widget_type": "pass_on_logs", "title": "Pass-On Logs", "enabled": True, "position": 3, "config": {"limit": 5}})
+        
+        if admin_level == "station":
+            default_widgets.append({"widget_id": "nearby_stations", "widget_type": "nearby_stations", "title": "Nearby Stations", "enabled": True, "position": 4, "config": {}})
+        
+        if admin_level in ["district", "county_wide"]:
+            default_widgets.append({"widget_id": "battalion_overview", "widget_type": "battalion_overview", "title": "Battalion Overview", "enabled": True, "position": 4, "config": {}})
+        
+        if admin_level == "crew_leader":
+            default_widgets.append({"widget_id": "crew_timer", "widget_type": "crew_timer", "title": "Crew Status Timer", "enabled": True, "position": 3, "config": {"interval_hours": 2}})
+        
+        config = {
+            "admin_level": admin_level,
+            "widgets": default_widgets,
+            "layout": "grid",
+            "refresh_interval": 30,
+            "theme": {}
+        }
+    
+    return config
+
+@api_router.get("/dashboard-configs")
+async def get_all_dashboard_configs(user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Get all dashboard configurations (County-Wide only)"""
+    configs = await db.dashboard_configs.find({}, {"_id": 0}).to_list(100)
+    
+    # Add default configs for levels that don't have custom configs
+    existing_levels = {c["admin_level"] for c in configs}
+    all_levels = ["member", "crew_leader", "station", "officer", "district", "county_wide"]
+    
+    for level in all_levels:
+        if level not in existing_levels:
+            # Get default config
+            default_config = await get_dashboard_config(level, user)
+            default_config["is_default"] = True
+            configs.append(default_config)
+    
+    return configs
+
+@api_router.put("/dashboard-config/{admin_level}")
+async def update_dashboard_config(admin_level: str, config: DashboardConfig, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Update dashboard configuration for a specific admin level (County-Wide only)"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    config_dict = config.model_dump()
+    config_dict["admin_level"] = admin_level
+    config_dict["updated_at"] = now
+    config_dict["updated_by"] = user.user_id
+    
+    await db.dashboard_configs.update_one(
+        {"admin_level": admin_level},
+        {"$set": config_dict},
+        upsert=True
+    )
+    
+    return config_dict
+
+@api_router.get("/dashboard-widget-types")
+async def get_dashboard_widget_types(user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Get available dashboard widget types"""
+    return {
+        "widget_types": [
+            {"type": "stats", "name": "Overview Statistics", "description": "Shows total apparatus, on duty, off duty, and personnel counts"},
+            {"type": "apparatus_grid", "name": "Apparatus Grid", "description": "Grid of apparatus cards with status and staffing"},
+            {"type": "apparatus_list", "name": "Apparatus List", "description": "List view of apparatus with details"},
+            {"type": "notifications", "name": "Notifications", "description": "Recent notifications and alerts"},
+            {"type": "pass_on_logs", "name": "Pass-On Logs", "description": "Recent pass-on log entries"},
+            {"type": "nearby_stations", "name": "Nearby Stations", "description": "Status of nearby stations"},
+            {"type": "battalion_overview", "name": "Battalion Overview", "description": "Overview of battalion staffing"},
+            {"type": "crew_timer", "name": "Crew Status Timer", "description": "Timer for crew status follow-ups"},
+            {"type": "available_members", "name": "Available Members", "description": "Members available from home"},
+            {"type": "membership_requests", "name": "Membership Requests", "description": "Pending membership requests"},
+            {"type": "incident_alerts", "name": "Incident Alerts", "description": "Active incident notifications"},
+        ]
+    }
+
+
 # ============ WEBSOCKET ENDPOINT ============
 @app.websocket("/ws/{user_id}")
 async def websocket_endpoint(websocket: WebSocket, user_id: str):

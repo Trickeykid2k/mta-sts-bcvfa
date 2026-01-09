@@ -141,6 +141,15 @@ export default function Layout({ children }) {
                   <User className="w-4 h-4 mr-2" />
                   Profile
                 </DropdownMenuItem>
+                {user?.admin_level === 'county_wide' && (
+                  <>
+                    <DropdownMenuSeparator className="bg-zinc-800" />
+                    <DropdownMenuItem onClick={() => navigate('/global-admin')} className="cursor-pointer">
+                      <Globe className="w-4 h-4 mr-2" />
+                      Global Admin
+                    </DropdownMenuItem>
+                  </>
+                )}
                 <DropdownMenuSeparator className="bg-zinc-800" />
                 <DropdownMenuItem onClick={handleLogout} className="cursor-pointer text-rose-400">
                   <LogOut className="w-4 h-4 mr-2" />

@@ -1130,10 +1130,16 @@ class BulkStationImport(BaseModel):
     stations: List[dict]  # name, company_id, battalion_id, zone_id
 
 class BulkApparatusImport(BaseModel):
-    apparatus: List[dict]  # name, apparatus_type, station_id, company_id, max_positions
+    apparatus: List[dict]  # apparatus_id (optional for update), name, apparatus_type, station_id, company_id, max_positions, status
+    update_existing: bool = True  # If true, update existing apparatus by name or apparatus_id
 
 class BulkPersonnelImport(BaseModel):
     personnel: List[dict]  # email, name, losap_number, phone, admin_level, company_ids, credentials
+
+class MinimumStaffingConfig(BaseModel):
+    apparatus_type: str
+    minimum_positions: int
+    description: Optional[str] = None
 
 @api_router.post("/bulk/stations")
 async def bulk_import_stations(data: BulkStationImport, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
@@ -1167,34 +1173,100 @@ async def bulk_import_stations(data: BulkStationImport, user: UserBase = Depends
 
 @api_router.post("/bulk/apparatus")
 async def bulk_import_apparatus(data: BulkApparatusImport, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
-    """Bulk import apparatus (County-Wide only)"""
+    """Bulk import/update apparatus (County-Wide only)
+    
+    CSV Fields Format:
+    - apparatus_id: Optional - if provided, updates existing apparatus
+    - name: Required - apparatus name (also used for matching if apparatus_id not provided)
+    - apparatus_type: Engine, Truck, Squad, Ambulance, Rescue, Tanker, Brush, Boat, Command
+    - station_id: Required - station identifier
+    - company_id: Required - company identifier  
+    - max_positions: Maximum crew positions (default: 4)
+    - status: on_duty, off_duty, out_of_service (default: off_duty)
+    """
     now = datetime.now(timezone.utc).isoformat()
-    results = {"success": 0, "failed": 0, "errors": []}
+    results = {"success": 0, "updated": 0, "created": 0, "failed": 0, "errors": []}
     
     for app_data in data.apparatus:
         try:
-            if not app_data.get("name") or not app_data.get("station_id") or not app_data.get("company_id"):
+            if not app_data.get("name"):
                 results["failed"] += 1
-                results["errors"].append(f"Missing required fields: {app_data}")
+                results["errors"].append(f"Missing name: {app_data}")
                 continue
             
-            apparatus = {
-                "apparatus_id": f"app_{uuid.uuid4().hex[:8]}",
-                "name": app_data["name"],
-                "apparatus_type": app_data.get("apparatus_type", "Engine"),
-                "station_id": app_data["station_id"],
-                "company_id": app_data["company_id"],
-                "status": ApparatusStatus.OFF_DUTY.value,
-                "max_positions": app_data.get("max_positions", 4),
-                "current_crew": [],
-                "crew_leader_id": None,
-                "created_at": now
-            }
-            await db.apparatus.insert_one(apparatus)
-            results["success"] += 1
+            # Check if apparatus exists (by apparatus_id or name)
+            existing = None
+            if app_data.get("apparatus_id"):
+                existing = await db.apparatus.find_one({"apparatus_id": app_data["apparatus_id"]}, {"_id": 0})
+            
+            if not existing and data.update_existing:
+                # Try to find by name
+                existing = await db.apparatus.find_one({"name": app_data["name"]}, {"_id": 0})
+            
+            if existing and data.update_existing:
+                # Update existing apparatus
+                update_fields = {"updated_at": now}
+                
+                if app_data.get("apparatus_type"):
+                    update_fields["apparatus_type"] = app_data["apparatus_type"]
+                if app_data.get("station_id"):
+                    update_fields["station_id"] = app_data["station_id"]
+                if app_data.get("company_id"):
+                    update_fields["company_id"] = app_data["company_id"]
+                if app_data.get("max_positions"):
+                    update_fields["max_positions"] = int(app_data["max_positions"])
+                if app_data.get("status"):
+                    update_fields["status"] = app_data["status"]
+                
+                await db.apparatus.update_one(
+                    {"apparatus_id": existing["apparatus_id"]},
+                    {"$set": update_fields}
+                )
+                results["updated"] += 1
+                results["success"] += 1
+            else:
+                # Create new apparatus
+                if not app_data.get("station_id") or not app_data.get("company_id"):
+                    results["failed"] += 1
+                    results["errors"].append(f"Missing station_id or company_id for new apparatus: {app_data.get('name')}")
+                    continue
+                
+                apparatus = {
+                    "apparatus_id": f"app_{uuid.uuid4().hex[:8]}",
+                    "name": app_data["name"],
+                    "apparatus_type": app_data.get("apparatus_type", "Engine"),
+                    "station_id": app_data["station_id"],
+                    "company_id": app_data["company_id"],
+                    "status": app_data.get("status", ApparatusStatus.OFF_DUTY.value),
+                    "max_positions": int(app_data.get("max_positions", 4)),
+                    "current_crew": [],
+                    "crew_leader_id": None,
+                    "created_at": now
+                }
+                await db.apparatus.insert_one(apparatus)
+                results["created"] += 1
+                results["success"] += 1
         except Exception as e:
             results["failed"] += 1
             results["errors"].append(f"Error importing {app_data.get('name', 'unknown')}: {str(e)}")
+    
+    return results
+
+@api_router.get("/bulk/apparatus/template")
+async def get_apparatus_csv_template(user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Get CSV template for apparatus import/update"""
+    return {
+        "fields": [
+            {"name": "apparatus_id", "required": False, "description": "Existing apparatus ID (for updates)"},
+            {"name": "name", "required": True, "description": "Apparatus name (e.g., Engine 301)"},
+            {"name": "apparatus_type", "required": True, "description": "Type: Engine, Truck, Squad, Ambulance, Rescue, Tanker, Brush, Boat, Command"},
+            {"name": "station_id", "required": True, "description": "Station identifier"},
+            {"name": "company_id", "required": True, "description": "Company identifier"},
+            {"name": "max_positions", "required": False, "description": "Maximum crew positions (default: 4)"},
+            {"name": "status", "required": False, "description": "Status: on_duty, off_duty, out_of_service (default: off_duty)"}
+        ],
+        "example_csv": "apparatus_id,name,apparatus_type,station_id,company_id,max_positions,status\n,Engine 301,Engine,sta_xxx,comp_xxx,4,off_duty\napp_existing,Engine 302,Engine,sta_xxx,comp_xxx,6,on_duty"
+    }
     
     return results
 

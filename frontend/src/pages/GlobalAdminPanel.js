@@ -1,0 +1,794 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { API } from '@/App';
+import Layout from '@/components/Layout';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { toast } from 'sonner';
+import { 
+  Building2, Truck, Users, Upload, FileSpreadsheet, Plus, 
+  Settings, LayoutDashboard, GripVertical, Eye, EyeOff,
+  Download, AlertCircle, CheckCircle, Loader2
+} from 'lucide-react';
+
+export default function GlobalAdminPanel() {
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState('import');
+  const [companies, setCompanies] = useState([]);
+  const [battalions, setBattalions] = useState([]);
+  const [stations, setStations] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Import states
+  const [importType, setImportType] = useState('stations');
+  const [csvContent, setCsvContent] = useState('');
+  const [manualEntries, setManualEntries] = useState([]);
+  const [importing, setImporting] = useState(false);
+  const [importResults, setImportResults] = useState(null);
+
+  // Dashboard config states
+  const [dashboardConfigs, setDashboardConfigs] = useState([]);
+  const [selectedLevel, setSelectedLevel] = useState('member');
+  const [editingConfig, setEditingConfig] = useState(null);
+  const [widgetTypes, setWidgetTypes] = useState([]);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [compRes, batRes, staRes, configsRes, widgetTypesRes] = await Promise.all([
+        fetch(`${API}/companies`, { credentials: 'include' }),
+        fetch(`${API}/battalions`, { credentials: 'include' }),
+        fetch(`${API}/stations`, { credentials: 'include' }),
+        fetch(`${API}/dashboard-configs`, { credentials: 'include' }),
+        fetch(`${API}/dashboard-widget-types`, { credentials: 'include' }),
+      ]);
+
+      if (compRes.ok) setCompanies(await compRes.json());
+      if (batRes.ok) setBattalions(await batRes.json());
+      if (staRes.ok) setStations(await staRes.json());
+      if (configsRes.ok) setDashboardConfigs(await configsRes.json());
+      if (widgetTypesRes.ok) {
+        const data = await widgetTypesRes.json();
+        setWidgetTypes(data.widget_types || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch data:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  // Check if user is county_wide admin
+  if (user?.admin_level !== 'county_wide') {
+    return (
+      <Layout>
+        <div className="control-card p-12 text-center">
+          <AlertCircle className="w-12 h-12 text-rose-500 mx-auto mb-4" />
+          <h2 className="text-xl font-heading font-bold text-white mb-2">Access Denied</h2>
+          <p className="text-zinc-400">This page is only accessible to County-Wide administrators.</p>
+        </div>
+      </Layout>
+    );
+  }
+
+  // Parse CSV content
+  const parseCSV = (content, type) => {
+    const lines = content.trim().split('\n');
+    if (lines.length < 2) return [];
+
+    const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/\s+/g, '_'));
+    const data = [];
+
+    for (let i = 1; i < lines.length; i++) {
+      const values = lines[i].split(',').map(v => v.trim());
+      const row = {};
+      headers.forEach((header, idx) => {
+        row[header] = values[idx] || '';
+      });
+      data.push(row);
+    }
+
+    return data;
+  };
+
+  // Handle file upload
+  const handleFileUpload = (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setCsvContent(e.target.result);
+      const parsed = parseCSV(e.target.result, importType);
+      setManualEntries(parsed);
+      toast.success(`Parsed ${parsed.length} entries from CSV`);
+    };
+    reader.readAsText(file);
+  };
+
+  // Add manual entry
+  const addManualEntry = () => {
+    const emptyEntry = importType === 'stations' 
+      ? { name: '', company_id: '', battalion_id: '', zone_id: '' }
+      : importType === 'apparatus'
+      ? { name: '', apparatus_type: 'Engine', station_id: '', company_id: '', max_positions: '4' }
+      : { email: '', name: '', losap_number: '', phone: '', admin_level: 'member', company_ids: '' };
+    
+    setManualEntries([...manualEntries, emptyEntry]);
+  };
+
+  // Update manual entry
+  const updateEntry = (index, field, value) => {
+    const updated = [...manualEntries];
+    updated[index][field] = value;
+    setManualEntries(updated);
+  };
+
+  // Remove entry
+  const removeEntry = (index) => {
+    setManualEntries(manualEntries.filter((_, i) => i !== index));
+  };
+
+  // Import data
+  const handleImport = async () => {
+    if (manualEntries.length === 0) {
+      toast.error('No entries to import');
+      return;
+    }
+
+    setImporting(true);
+    setImportResults(null);
+
+    try {
+      // Prepare data based on type
+      let payload;
+      let endpoint;
+
+      if (importType === 'stations') {
+        endpoint = `${API}/bulk/stations`;
+        payload = { stations: manualEntries };
+      } else if (importType === 'apparatus') {
+        endpoint = `${API}/bulk/apparatus`;
+        payload = { 
+          apparatus: manualEntries.map(e => ({
+            ...e,
+            max_positions: parseInt(e.max_positions) || 4
+          }))
+        };
+      } else {
+        endpoint = `${API}/bulk/personnel`;
+        payload = { 
+          personnel: manualEntries.map(e => ({
+            ...e,
+            company_ids: e.company_ids ? e.company_ids.split(';').map(id => id.trim()) : []
+          }))
+        };
+      }
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload),
+      });
+
+      const results = await response.json();
+      setImportResults(results);
+
+      if (results.success > 0) {
+        toast.success(`Successfully imported ${results.success} entries`);
+        fetchData();
+      }
+      if (results.failed > 0) {
+        toast.error(`Failed to import ${results.failed} entries`);
+      }
+    } catch (error) {
+      toast.error('Import failed: ' + error.message);
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  // Download CSV template
+  const downloadTemplate = () => {
+    let content = '';
+    if (importType === 'stations') {
+      content = 'name,company_id,battalion_id,zone_id\nStation 1,comp_xxx,bat_xxx,zone_xxx';
+    } else if (importType === 'apparatus') {
+      content = 'name,apparatus_type,station_id,company_id,max_positions\nEngine 1,Engine,sta_xxx,comp_xxx,4';
+    } else {
+      content = 'email,name,losap_number,phone,admin_level,company_ids\njohn@example.com,John Doe,12345,410-555-0123,member,comp_xxx;comp_yyy';
+    }
+
+    const blob = new Blob([content], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${importType}_template.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Load dashboard config for editing
+  const loadConfigForEditing = async (level) => {
+    try {
+      const response = await fetch(`${API}/dashboard-config/${level}`, { credentials: 'include' });
+      if (response.ok) {
+        const config = await response.json();
+        setEditingConfig(config);
+        setSelectedLevel(level);
+      }
+    } catch (error) {
+      toast.error('Failed to load configuration');
+    }
+  };
+
+  // Save dashboard config
+  const saveDashboardConfig = async () => {
+    if (!editingConfig) return;
+
+    try {
+      const response = await fetch(`${API}/dashboard-config/${selectedLevel}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(editingConfig),
+      });
+
+      if (response.ok) {
+        toast.success('Dashboard configuration saved');
+        fetchData();
+      } else {
+        toast.error('Failed to save configuration');
+      }
+    } catch (error) {
+      toast.error('Failed to save configuration');
+    }
+  };
+
+  // Toggle widget enabled
+  const toggleWidget = (widgetId) => {
+    if (!editingConfig) return;
+    
+    const widgets = editingConfig.widgets.map(w => 
+      w.widget_id === widgetId ? { ...w, enabled: !w.enabled } : w
+    );
+    setEditingConfig({ ...editingConfig, widgets });
+  };
+
+  // Add widget
+  const addWidget = (widgetType) => {
+    if (!editingConfig) return;
+    
+    const newWidget = {
+      widget_id: `${widgetType}_${Date.now()}`,
+      widget_type: widgetType,
+      title: widgetTypes.find(w => w.type === widgetType)?.name || widgetType,
+      enabled: true,
+      position: editingConfig.widgets.length,
+      config: {}
+    };
+    
+    setEditingConfig({
+      ...editingConfig,
+      widgets: [...editingConfig.widgets, newWidget]
+    });
+  };
+
+  // Remove widget
+  const removeWidget = (widgetId) => {
+    if (!editingConfig) return;
+    
+    const widgets = editingConfig.widgets.filter(w => w.widget_id !== widgetId);
+    setEditingConfig({ ...editingConfig, widgets });
+  };
+
+  const adminLevels = [
+    { value: 'member', label: 'Member' },
+    { value: 'crew_leader', label: 'Crew Leader' },
+    { value: 'officer', label: 'Officer' },
+    { value: 'station', label: 'Station' },
+    { value: 'district', label: 'District' },
+    { value: 'county_wide', label: 'County-Wide' },
+  ];
+
+  const apparatusTypes = ['Engine', 'Truck', 'Squad', 'Ambulance', 'Rescue', 'Tanker', 'Brush', 'Boat', 'Command'];
+
+  return (
+    <Layout>
+      <div className="space-y-6" data-testid="global-admin-panel">
+        {/* Header */}
+        <div>
+          <h1 className="text-2xl md:text-4xl font-heading font-black tracking-tighter text-white uppercase">
+            Global Administration
+          </h1>
+          <p className="text-zinc-400 text-sm mt-1">
+            Manage data imports and dashboard configurations
+          </p>
+        </div>
+
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="bg-zinc-900 border border-zinc-800">
+            <TabsTrigger value="import" className="data-[state=active]:bg-red-600">
+              <Upload className="w-4 h-4 mr-2" />
+              Data Import
+            </TabsTrigger>
+            <TabsTrigger value="dashboards" className="data-[state=active]:bg-red-600">
+              <LayoutDashboard className="w-4 h-4 mr-2" />
+              Dashboard Config
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Data Import Tab */}
+          <TabsContent value="import" className="space-y-6">
+            {/* Import Type Selection */}
+            <div className="control-card p-4">
+              <div className="flex flex-wrap items-center gap-4">
+                <Label className="text-label">Import Type:</Label>
+                <div className="flex gap-2">
+                  <Button
+                    variant={importType === 'stations' ? 'default' : 'outline'}
+                    onClick={() => { setImportType('stations'); setManualEntries([]); setImportResults(null); }}
+                    className={importType === 'stations' ? 'bg-red-600' : 'bg-zinc-800 border-zinc-700'}
+                  >
+                    <Building2 className="w-4 h-4 mr-2" />
+                    Stations
+                  </Button>
+                  <Button
+                    variant={importType === 'apparatus' ? 'default' : 'outline'}
+                    onClick={() => { setImportType('apparatus'); setManualEntries([]); setImportResults(null); }}
+                    className={importType === 'apparatus' ? 'bg-red-600' : 'bg-zinc-800 border-zinc-700'}
+                  >
+                    <Truck className="w-4 h-4 mr-2" />
+                    Apparatus
+                  </Button>
+                  <Button
+                    variant={importType === 'personnel' ? 'default' : 'outline'}
+                    onClick={() => { setImportType('personnel'); setManualEntries([]); setImportResults(null); }}
+                    className={importType === 'personnel' ? 'bg-red-600' : 'bg-zinc-800 border-zinc-700'}
+                  >
+                    <Users className="w-4 h-4 mr-2" />
+                    Personnel
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* CSV Upload */}
+            <div className="control-card p-6">
+              <h3 className="text-lg font-heading font-bold text-white mb-4 flex items-center gap-2">
+                <FileSpreadsheet className="w-5 h-5 text-emerald-500" />
+                CSV Import
+              </h3>
+              
+              <div className="flex flex-wrap gap-4 mb-4">
+                <div>
+                  <input
+                    type="file"
+                    accept=".csv"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                    id="csv-upload"
+                  />
+                  <label
+                    htmlFor="csv-upload"
+                    className="flex items-center gap-2 px-4 py-2 bg-zinc-800 border border-zinc-700 rounded-sm cursor-pointer hover:bg-zinc-700 transition-colors"
+                  >
+                    <Upload className="w-4 h-4" />
+                    Upload CSV
+                  </label>
+                </div>
+                <Button
+                  variant="outline"
+                  onClick={downloadTemplate}
+                  className="bg-zinc-800 border-zinc-700"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Download Template
+                </Button>
+              </div>
+
+              <p className="text-zinc-500 text-sm">
+                Upload a CSV file with headers matching the required fields, or download a template to get started.
+              </p>
+            </div>
+
+            {/* Manual Entry / Preview */}
+            <div className="control-card p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-heading font-bold text-white flex items-center gap-2">
+                  <Plus className="w-5 h-5 text-blue-500" />
+                  {manualEntries.length > 0 ? `Entries (${manualEntries.length})` : 'Manual Entry'}
+                </h3>
+                <Button
+                  onClick={addManualEntry}
+                  size="sm"
+                  className="bg-blue-600 hover:bg-blue-700"
+                >
+                  <Plus className="w-4 h-4 mr-1" />
+                  Add Entry
+                </Button>
+              </div>
+
+              {manualEntries.length === 0 ? (
+                <p className="text-zinc-500 text-center py-8">
+                  No entries yet. Upload a CSV or add entries manually.
+                </p>
+              ) : (
+                <ScrollArea className="h-[400px]">
+                  <div className="space-y-3">
+                    {manualEntries.map((entry, index) => (
+                      <div key={index} className="p-4 bg-zinc-900/50 rounded-sm border border-white/5">
+                        {importType === 'stations' && (
+                          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                            <Input
+                              placeholder="Station Name *"
+                              value={entry.name}
+                              onChange={(e) => updateEntry(index, 'name', e.target.value)}
+                              className="bg-zinc-950 border-zinc-800"
+                            />
+                            <Select
+                              value={entry.company_id}
+                              onValueChange={(value) => updateEntry(index, 'company_id', value)}
+                            >
+                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
+                                <SelectValue placeholder="Company *" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-zinc-900 border-zinc-800">
+                                {companies.map(c => (
+                                  <SelectItem key={c.company_id} value={c.company_id}>{c.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Select
+                              value={entry.battalion_id}
+                              onValueChange={(value) => updateEntry(index, 'battalion_id', value)}
+                            >
+                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
+                                <SelectValue placeholder="Battalion" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-zinc-900 border-zinc-800">
+                                {battalions.map(b => (
+                                  <SelectItem key={b.battalion_id} value={b.battalion_id}>{b.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => removeEntry(index)}
+                              className="text-rose-400 hover:text-rose-300"
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        )}
+
+                        {importType === 'apparatus' && (
+                          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                            <Input
+                              placeholder="Apparatus Name *"
+                              value={entry.name}
+                              onChange={(e) => updateEntry(index, 'name', e.target.value)}
+                              className="bg-zinc-950 border-zinc-800"
+                            />
+                            <Select
+                              value={entry.apparatus_type}
+                              onValueChange={(value) => updateEntry(index, 'apparatus_type', value)}
+                            >
+                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
+                                <SelectValue placeholder="Type" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-zinc-900 border-zinc-800">
+                                {apparatusTypes.map(t => (
+                                  <SelectItem key={t} value={t}>{t}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Select
+                              value={entry.station_id}
+                              onValueChange={(value) => updateEntry(index, 'station_id', value)}
+                            >
+                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
+                                <SelectValue placeholder="Station *" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-zinc-900 border-zinc-800">
+                                {stations.map(s => (
+                                  <SelectItem key={s.station_id} value={s.station_id}>{s.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Input
+                              type="number"
+                              placeholder="Max Positions"
+                              value={entry.max_positions}
+                              onChange={(e) => updateEntry(index, 'max_positions', e.target.value)}
+                              className="bg-zinc-950 border-zinc-800"
+                            />
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => removeEntry(index)}
+                              className="text-rose-400 hover:text-rose-300"
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        )}
+
+                        {importType === 'personnel' && (
+                          <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
+                            <Input
+                              placeholder="Email *"
+                              value={entry.email}
+                              onChange={(e) => updateEntry(index, 'email', e.target.value)}
+                              className="bg-zinc-950 border-zinc-800"
+                            />
+                            <Input
+                              placeholder="Name *"
+                              value={entry.name}
+                              onChange={(e) => updateEntry(index, 'name', e.target.value)}
+                              className="bg-zinc-950 border-zinc-800"
+                            />
+                            <Input
+                              placeholder="LOSAP #"
+                              value={entry.losap_number}
+                              onChange={(e) => updateEntry(index, 'losap_number', e.target.value)}
+                              className="bg-zinc-950 border-zinc-800"
+                            />
+                            <Input
+                              placeholder="Phone"
+                              value={entry.phone}
+                              onChange={(e) => updateEntry(index, 'phone', e.target.value)}
+                              className="bg-zinc-950 border-zinc-800"
+                            />
+                            <Select
+                              value={entry.admin_level}
+                              onValueChange={(value) => updateEntry(index, 'admin_level', value)}
+                            >
+                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
+                                <SelectValue placeholder="Level" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-zinc-900 border-zinc-800">
+                                {adminLevels.map(l => (
+                                  <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => removeEntry(index)}
+                              className="text-rose-400 hover:text-rose-300"
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              )}
+
+              {/* Import Button */}
+              {manualEntries.length > 0 && (
+                <div className="mt-4 flex justify-end">
+                  <Button
+                    onClick={handleImport}
+                    disabled={importing}
+                    className="bg-red-600 hover:bg-red-700 btn-primary-glow"
+                  >
+                    {importing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Importing...
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-4 h-4 mr-2" />
+                        Import {manualEntries.length} Entries
+                      </>
+                    )}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Import Results */}
+            {importResults && (
+              <div className="control-card p-6">
+                <h3 className="text-lg font-heading font-bold text-white mb-4">Import Results</h3>
+                <div className="grid grid-cols-2 gap-4 mb-4">
+                  <div className="p-4 bg-emerald-500/10 rounded-sm border border-emerald-500/20">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="w-5 h-5 text-emerald-400" />
+                      <span className="text-emerald-400 font-bold">{importResults.success} Successful</span>
+                    </div>
+                  </div>
+                  <div className="p-4 bg-rose-500/10 rounded-sm border border-rose-500/20">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="w-5 h-5 text-rose-400" />
+                      <span className="text-rose-400 font-bold">{importResults.failed} Failed</span>
+                    </div>
+                  </div>
+                </div>
+                
+                {importResults.errors?.length > 0 && (
+                  <div className="mt-4">
+                    <p className="text-label mb-2">Errors:</p>
+                    <div className="space-y-1">
+                      {importResults.errors.map((error, i) => (
+                        <p key={i} className="text-rose-400 text-sm">{error}</p>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </TabsContent>
+
+          {/* Dashboard Configuration Tab */}
+          <TabsContent value="dashboards" className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Level Selection */}
+              <div className="control-card p-6">
+                <h3 className="text-lg font-heading font-bold text-white mb-4">Admin Levels</h3>
+                <div className="space-y-2">
+                  {adminLevels.map((level) => (
+                    <button
+                      key={level.value}
+                      onClick={() => loadConfigForEditing(level.value)}
+                      className={`w-full text-left p-3 rounded-sm transition-all ${
+                        selectedLevel === level.value
+                          ? 'bg-red-500/20 border border-red-500/40 text-white'
+                          : 'bg-zinc-900/50 border border-white/5 text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                      }`}
+                    >
+                      <span className="font-medium">{level.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Widget Configuration */}
+              <div className="lg:col-span-2 space-y-4">
+                {editingConfig ? (
+                  <>
+                    <div className="control-card p-6">
+                      <div className="flex items-center justify-between mb-4">
+                        <h3 className="text-lg font-heading font-bold text-white">
+                          {adminLevels.find(l => l.value === selectedLevel)?.label} Dashboard
+                        </h3>
+                        <Button
+                          onClick={saveDashboardConfig}
+                          className="bg-red-600 hover:bg-red-700"
+                        >
+                          Save Configuration
+                        </Button>
+                      </div>
+
+                      {/* Layout Options */}
+                      <div className="grid grid-cols-2 gap-4 mb-6">
+                        <div>
+                          <Label className="text-label mb-2 block">Layout</Label>
+                          <Select
+                            value={editingConfig.layout}
+                            onValueChange={(value) => setEditingConfig({ ...editingConfig, layout: value })}
+                          >
+                            <SelectTrigger className="bg-zinc-950 border-zinc-800">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="bg-zinc-900 border-zinc-800">
+                              <SelectItem value="grid">Grid</SelectItem>
+                              <SelectItem value="list">List</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <Label className="text-label mb-2 block">Refresh Interval (seconds)</Label>
+                          <Input
+                            type="number"
+                            value={editingConfig.refresh_interval}
+                            onChange={(e) => setEditingConfig({ ...editingConfig, refresh_interval: parseInt(e.target.value) || 30 })}
+                            className="bg-zinc-950 border-zinc-800"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Widgets */}
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-label">Widgets</Label>
+                          <Dialog>
+                            <DialogTrigger asChild>
+                              <Button size="sm" variant="outline" className="bg-zinc-800 border-zinc-700">
+                                <Plus className="w-4 h-4 mr-1" />
+                                Add Widget
+                              </Button>
+                            </DialogTrigger>
+                            <DialogContent className="bg-zinc-900 border-zinc-800">
+                              <DialogHeader>
+                                <DialogTitle className="text-white">Add Widget</DialogTitle>
+                              </DialogHeader>
+                              <div className="grid grid-cols-2 gap-3 mt-4">
+                                {widgetTypes.map((wt) => (
+                                  <button
+                                    key={wt.type}
+                                    onClick={() => addWidget(wt.type)}
+                                    className="p-3 text-left bg-zinc-800 rounded-sm border border-zinc-700 hover:border-red-500/50 transition-colors"
+                                  >
+                                    <p className="text-white font-medium text-sm">{wt.name}</p>
+                                    <p className="text-zinc-500 text-xs mt-1">{wt.description}</p>
+                                  </button>
+                                ))}
+                              </div>
+                            </DialogContent>
+                          </Dialog>
+                        </div>
+
+                        {editingConfig.widgets.map((widget, index) => (
+                          <div
+                            key={widget.widget_id}
+                            className={`flex items-center justify-between p-3 rounded-sm border ${
+                              widget.enabled
+                                ? 'bg-zinc-900/50 border-white/10'
+                                : 'bg-zinc-900/20 border-white/5 opacity-60'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <GripVertical className="w-4 h-4 text-zinc-600" />
+                              <div>
+                                <p className="text-white font-medium">{widget.title}</p>
+                                <p className="text-zinc-500 text-xs">{widget.widget_type}</p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => toggleWidget(widget.widget_id)}
+                                className="p-2 hover:bg-white/5 rounded"
+                              >
+                                {widget.enabled ? (
+                                  <Eye className="w-4 h-4 text-emerald-400" />
+                                ) : (
+                                  <EyeOff className="w-4 h-4 text-zinc-500" />
+                                )}
+                              </button>
+                              <button
+                                onClick={() => removeWidget(widget.widget_id)}
+                                className="p-2 hover:bg-white/5 rounded text-rose-400"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="control-card p-12 text-center">
+                    <Settings className="w-12 h-12 text-zinc-600 mx-auto mb-4" />
+                    <p className="text-zinc-400">Select an admin level to configure its dashboard</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </Layout>
+  );
+}

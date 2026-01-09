@@ -304,6 +304,18 @@ export default function Dashboard() {
                         <div key={member.user_id} className="flex items-center gap-2 text-sm">
                           <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                           <span className="text-zinc-300">{member.name}</span>
+                          {member.is_cross_staffed && (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger>
+                                  <CrossStaffedIcon />
+                                </TooltipTrigger>
+                                <TooltipContent className="bg-zinc-800 border-zinc-700">
+                                  <p>Cross-Staffed (on 2 apparatus)</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
                           {member.user_id === apparatus.crew_leader_id && (
                             <Badge className="bg-amber-500/20 text-amber-400 text-[10px]">Lead</Badge>
                           )}

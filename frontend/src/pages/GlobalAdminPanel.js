@@ -370,6 +370,10 @@ export default function GlobalAdminPanel() {
               <LayoutDashboard className="w-4 h-4 mr-2" />
               Dashboard Config
             </TabsTrigger>
+            <TabsTrigger value="staffing" className="data-[state=active]:bg-red-600">
+              <Gauge className="w-4 h-4 mr-2" />
+              Min Staffing
+            </TabsTrigger>
           </TabsList>
 
           {/* Data Import Tab */}
@@ -405,6 +409,17 @@ export default function GlobalAdminPanel() {
                   </Button>
                 </div>
               </div>
+
+              {/* Update existing toggle for apparatus */}
+              {importType === 'apparatus' && (
+                <div className="flex items-center gap-3 mt-4 pt-4 border-t border-white/5">
+                  <Switch
+                    checked={updateExisting}
+                    onCheckedChange={setUpdateExisting}
+                  />
+                  <Label className="text-zinc-400">Update existing apparatus (match by name or ID)</Label>
+                </div>
+              )}
             </div>
 
             {/* CSV Upload */}

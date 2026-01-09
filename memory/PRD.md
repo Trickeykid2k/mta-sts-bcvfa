@@ -1,0 +1,127 @@
+# Baltimore County Volunteer Firefighter's Association - Staffing System
+
+## Project Overview
+A comprehensive web application for BCVFA members and companies to share real-time information about station and apparatus staffing numbers.
+
+## Original Problem Statement
+Build an app for the Baltimore County Volunteer Firefighter's Association's members and member companies to share information about station and apparatus staffing numbers. The app should support:
+- Multi-level administrative access (County-Wide, District, Station, Officer, Crew Leader, Member)
+- Apparatus staffing management with real-time updates
+- Pass-on logs for different categories (All, EMS, Fire, Battalion)
+- Notification/paging system
+- TV display mode for stations
+- Credential tracking across multiple categories (EMS, Fire, Specialty, Driver, Officer)
+
+## User Personas
+1. **County Administrator** - Full system control, manages all companies, battalions, credentials
+2. **District Administrator** - Manages battalion operations, receives incident notifications
+3. **Station Administrator** - Controls station apparatus, manages station TV display
+4. **Officer** - Manages apparatus crews and assignments
+5. **Crew Leader** - Receives staffing notifications, manages crew status
+6. **Member** - Joins/leaves apparatus crews, updates availability
+
+## Technology Stack
+- **Frontend**: React with Tailwind CSS, Shadcn/UI components
+- **Backend**: FastAPI (Python)
+- **Database**: MongoDB
+- **Authentication**: Emergent-managed Google OAuth
+- **Real-time Updates**: WebSocket
+
+## What's Been Implemented (January 2025)
+
+### Core Features ✅
+- [x] Google OAuth authentication via Emergent Auth
+- [x] User registration with LOSAP number, credentials, company affiliations
+- [x] Terms and conditions acceptance flow
+- [x] Multi-level role-based access control
+- [x] Real-time WebSocket updates
+
+### Admin Features ✅
+- [x] County-Wide: Company/Battalion/Zone/Station/Apparatus CRUD
+- [x] County-Wide: User admin level management
+- [x] County-Wide: User suspension/reactivation
+- [x] District+: User access control
+- [x] Station+: Apparatus management
+
+### Staffing Features ✅
+- [x] Dashboard with apparatus overview
+- [x] Join/Leave apparatus functionality
+- [x] Real-time staffing level updates
+- [x] Status indicators (On Duty, Off Duty, Out of Service)
+- [x] Filter by Battalion/Company
+
+### Communication Features ✅
+- [x] Pass-on logs (All, EMS, Fire, Battalion)
+- [x] Notification system
+- [x] Real-time notification delivery via WebSocket
+
+### Display Features ✅
+- [x] TV Display mode for stations
+- [x] Responsive design (Desktop/Tablet/Mobile)
+- [x] Emergency services themed dark UI
+
+### User Features ✅
+- [x] Profile management
+- [x] Availability from home toggle
+- [x] Device registration
+- [x] Credential display
+
+## P0 - Critical (Completed)
+- ✅ Authentication and authorization
+- ✅ Basic staffing dashboard
+- ✅ Apparatus join/leave
+- ✅ Admin panel for data management
+
+## P1 - Important (Partially Complete)
+- ✅ Pass-on logs
+- ✅ Notifications
+- ⬜ Paging feature (Page all members by station/battalion)
+- ⬜ 2-hour timer follow-ups for crew leaders
+- ⬜ Membership approval workflow
+
+## P2 - Nice to Have
+- ⬜ External API integrations (placeholder endpoints exist)
+- ⬜ Incident escalation notifications
+- ⬜ Station-to-station paging
+- ⬜ Custom TV display configuration
+
+## API Routes
+- `POST /api/auth/session` - Exchange session_id for token
+- `GET /api/auth/me` - Get current user
+- `POST /api/auth/register` - Complete registration
+- `POST /api/auth/accept-terms` - Accept terms
+- `GET/POST /api/companies` - Company management
+- `GET/POST /api/battalions` - Battalion management
+- `GET/POST /api/zones` - Zone management
+- `GET/POST /api/stations` - Station management
+- `GET/POST /api/apparatus` - Apparatus management
+- `POST /api/apparatus/{id}/join` - Join crew
+- `POST /api/apparatus/{id}/leave` - Leave crew
+- `GET /api/staffing/overview` - Staffing dashboard data
+- `GET/POST /api/pass-on-logs` - Pass-on log management
+- `GET/POST /api/notifications` - Notification management
+- `GET/PUT /api/users` - User management
+- `GET /api/credentials/config` - Credential configuration
+- `GET /api/terms` - Terms and conditions
+
+## Database Collections
+- `users` - User accounts with credentials
+- `user_sessions` - Authentication sessions
+- `companies` - Member companies (29 total)
+- `battalions` - West, Central, East
+- `zones` - Battalion zones
+- `stations` - Fire stations
+- `apparatus` - Fire apparatus (engines, trucks, ambulances, etc.)
+- `notifications` - System notifications
+- `pass_on_logs` - Pass-on log entries
+- `membership_requests` - Pending membership approvals
+- `credential_config` - Credential options configuration
+- `terms` - Terms and conditions document
+- `api_configs` - External API configurations (placeholder)
+
+## Next Action Items
+1. Implement paging feature for mass notifications
+2. Add 2-hour timer follow-up system for crew leaders
+3. Complete membership approval workflow with popup notifications
+4. Add incident duration tracking for District admins
+5. Implement station-to-station communication

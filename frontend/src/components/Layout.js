@@ -19,7 +19,7 @@ import {
 import { 
   Shield, LayoutDashboard, Building2, Bell, FileText, 
   Settings, User, LogOut, Menu, Wifi, WifiOff, ChevronDown,
-  Tv, Users
+  Tv, Users, Globe
 } from 'lucide-react';
 
 export default function Layout({ children }) {

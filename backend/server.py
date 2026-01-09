@@ -1334,8 +1334,6 @@ async def get_apparatus_csv_template(user: UserBase = Depends(require_admin_leve
         ],
         "example_csv": "apparatus_id,name,apparatus_type,station_id,company_id,max_positions,status\n,Engine 301,Engine,sta_xxx,comp_xxx,4,off_duty\napp_existing,Engine 302,Engine,sta_xxx,comp_xxx,6,on_duty"
     }
-    
-    return results
 
 @api_router.post("/bulk/personnel")
 async def bulk_import_personnel(data: BulkPersonnelImport, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):

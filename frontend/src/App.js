@@ -1,53 +1,189 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { Toaster } from "@/components/ui/sonner";
+
+// Pages
+import LoginPage from "@/pages/LoginPage";
+import AuthCallback from "@/pages/AuthCallback";
+import Dashboard from "@/pages/Dashboard";
+import Registration from "@/pages/Registration";
+import TermsAcceptance from "@/pages/TermsAcceptance";
+import StationView from "@/pages/StationView";
+import AdminPanel from "@/pages/AdminPanel";
+import PassOnLogs from "@/pages/PassOnLogs";
+import Notifications from "@/pages/Notifications";
+import TVDisplay from "@/pages/TVDisplay";
+import Profile from "@/pages/Profile";
+
+// Context
+import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { WebSocketProvider } from "@/context/WebSocketContext";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+export const API = `${BACKEND_URL}/api`;
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
+// Protected Route Component
+function ProtectedRoute({ children }) {
+  const { user, loading, checkAuth } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    helloWorldApi();
+    // Skip if user data passed from AuthCallback
+    if (location.state?.user) {
+      setChecked(true);
+      return;
+    }
+
+    const verifyAuth = async () => {
+      const isAuthenticated = await checkAuth();
+      if (!isAuthenticated) {
+        navigate('/login', { replace: true });
+      }
+      setChecked(true);
+    };
+
+    verifyAuth();
   }, []);
 
+  if (loading || !checked) {
+    return (
+      <div className="min-h-screen bg-[#09090b] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-8 h-8 border-2 border-red-500 border-t-transparent rounded-full animate-spin"></div>
+          <p className="text-zinc-400 text-sm font-mono">AUTHENTICATING...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Check if user needs to complete registration
+  if (user && !user.losap_number && location.pathname !== '/register') {
+    navigate('/register', { replace: true });
+    return null;
+  }
+
+  // Check if user needs to accept terms
+  if (user && user.losap_number && !user.terms_accepted && location.pathname !== '/terms') {
+    navigate('/terms', { replace: true });
+    return null;
+  }
+
+  return children;
+}
+
+// App Router with session_id detection
+function AppRouter() {
+  const location = useLocation();
+
+  // CRITICAL: Check URL fragment for session_id SYNCHRONOUSLY during render
+  // useEffect runs AFTER first render - too late for this check
+  // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
+  if (location.hash?.includes('session_id=')) {
+    return <AuthCallback />;
+  }
+
   return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/tv/:stationId" element={<TVDisplay />} />
+      <Route
+        path="/register"
+        element={
+          <ProtectedRoute>
+            <Registration />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/terms"
+        element={
+          <ProtectedRoute>
+            <TermsAcceptance />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/"
+        element={
+          <ProtectedRoute>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/station/:stationId"
+        element={
+          <ProtectedRoute>
+            <StationView />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute>
+            <AdminPanel />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/pass-on-logs"
+        element={
+          <ProtectedRoute>
+            <PassOnLogs />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/notifications"
+        element={
+          <ProtectedRoute>
+            <Notifications />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <Profile />
+          </ProtectedRoute>
+        }
+      />
+    </Routes>
   );
-};
+}
 
 function App() {
   return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </div>
+    <BrowserRouter>
+      <AuthProvider>
+        <WebSocketProvider>
+          <AppRouter />
+          <Toaster 
+            position="top-right" 
+            toastOptions={{
+              style: {
+                background: '#18181b',
+                border: '1px solid rgba(255,255,255,0.1)',
+                color: '#fafafa',
+              },
+            }}
+          />
+        </WebSocketProvider>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 

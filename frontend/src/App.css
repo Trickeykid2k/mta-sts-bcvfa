@@ -1,34 +1,116 @@
-.App-logo {
-    height: 40vmin;
-    pointer-events: none;
+.App {
+  min-height: 100vh;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .App-logo {
-        animation: App-logo-spin infinite 20s linear;
-    }
+/* Animation utilities */
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 25px rgba(239, 68, 68, 0.6);
+  }
 }
 
-.App-header {
-    background-color: #0f0f10;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(10px + 2vmin);
-    color: white;
+.animate-pulse-glow {
+  animation: pulse-glow 2s ease-in-out infinite;
 }
 
-.App-link {
-    color: #61dafb;
+/* Apparatus card hover effect */
+.apparatus-card {
+  transition: all 0.3s ease;
 }
 
-@keyframes App-logo-spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
+.apparatus-card:hover {
+  transform: translateY(-2px);
+}
+
+/* Navigation active state */
+.nav-item-active {
+  position: relative;
+}
+
+.nav-item-active::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #ef4444, #dc2626);
+}
+
+/* Mobile bottom nav */
+.mobile-nav {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Notification badge */
+.notification-badge {
+  @apply absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center;
+  font-size: 10px;
+}
+
+/* Status card grid */
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+/* TV Display mode - full screen */
+.tv-mode {
+  @apply fixed inset-0 bg-[#09090b] p-8;
+}
+
+.tv-mode .status-grid {
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  gap: 1.5rem;
+}
+
+/* Credential selection grid */
+.credential-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1.5rem;
+}
+
+@media (max-width: 1024px) {
+  .credential-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .credential-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Pass-on log entry */
+.log-entry {
+  @apply control-card p-4;
+  border-left: 3px solid;
+}
+
+.log-entry-all { border-left-color: #3b82f6; }
+.log-entry-ems { border-left-color: #60a5fa; }
+.log-entry-fire { border-left-color: #ef4444; }
+.log-entry-battalion { border-left-color: #eab308; }
+
+/* Table styles */
+.data-table {
+  @apply w-full;
+}
+
+.data-table th {
+  @apply text-label text-left p-3 bg-zinc-900/50;
+}
+
+.data-table td {
+  @apply p-3 border-b border-white/5;
+}
+
+.data-table tr:hover td {
+  @apply bg-white/5;
 }

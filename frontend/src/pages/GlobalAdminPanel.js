@@ -869,6 +869,83 @@ export default function GlobalAdminPanel() {
               </div>
             </div>
           </TabsContent>
+
+          {/* Minimum Staffing Tab */}
+          <TabsContent value="staffing" className="space-y-6">
+            <div className="control-card p-6">
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h3 className="text-lg font-heading font-bold text-white flex items-center gap-2">
+                    <Gauge className="w-5 h-5 text-amber-500" />
+                    Minimum Staffing Requirements
+                  </h3>
+                  <p className="text-zinc-400 text-sm mt-1">
+                    Set minimum crew positions required for each apparatus type
+                  </p>
+                </div>
+                <Button
+                  onClick={saveMinimumStaffing}
+                  disabled={savingStaffing}
+                  className="bg-red-600 hover:bg-red-700"
+                >
+                  {savingStaffing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4 mr-2" />
+                      Save Changes
+                    </>
+                  )}
+                </Button>
+              </div>
+
+              <div className="space-y-4">
+                {minimumStaffing.map((config, index) => (
+                  <div
+                    key={config.apparatus_type}
+                    className="flex items-center gap-4 p-4 bg-zinc-900/50 rounded-sm border border-white/5"
+                  >
+                    <div className="w-10 h-10 rounded-sm bg-zinc-800 flex items-center justify-center">
+                      <Truck className="w-5 h-5 text-zinc-400" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-white font-medium">{config.apparatus_type}</p>
+                      <Input
+                        placeholder="Description"
+                        value={config.description || ''}
+                        onChange={(e) => updateStaffingEntry(index, 'description', e.target.value)}
+                        className="mt-2 bg-zinc-950 border-zinc-800 text-sm"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Label className="text-zinc-400 text-sm">Min:</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        max="20"
+                        value={config.minimum_positions}
+                        onChange={(e) => updateStaffingEntry(index, 'minimum_positions', e.target.value)}
+                        className="w-20 bg-zinc-950 border-zinc-800 text-center font-mono"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Info Box */}
+              <div className="mt-6 p-4 bg-blue-500/10 rounded-sm border border-blue-500/20">
+                <h4 className="text-blue-400 font-medium text-sm mb-2">How Minimum Staffing Works</h4>
+                <ul className="text-zinc-400 text-sm space-y-1">
+                  <li>• Apparatus with crew below minimum will show a warning indicator</li>
+                  <li>• Dashboard stats will highlight understaffed apparatus</li>
+                  <li>• Crew leaders will receive alerts when staffing falls below minimum</li>
+                </ul>
+              </div>
+            </div>
+          </TabsContent>
         </Tabs>
       </div>
     </Layout>

@@ -75,6 +75,7 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 ## P1 - Important (Partially Complete)
 - ✅ Pass-on logs
 - ✅ Notifications
+- ✅ Global Admin Panel with CSV import and Dashboard Config
 - ⬜ Paging feature (Page all members by station/battalion)
 - ⬜ 2-hour timer follow-ups for crew leaders
 - ⬜ Membership approval workflow
@@ -103,6 +104,12 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 - `GET/PUT /api/users` - User management
 - `GET /api/credentials/config` - Credential configuration
 - `GET /api/terms` - Terms and conditions
+- `POST /api/bulk/stations` - Bulk import stations (County-Wide)
+- `POST /api/bulk/apparatus` - Bulk import apparatus (County-Wide)
+- `POST /api/bulk/personnel` - Bulk import personnel (County-Wide)
+- `GET/PUT /api/dashboard-config/{admin_level}` - Dashboard configuration
+- `GET /api/dashboard-configs` - All dashboard configurations
+- `GET /api/dashboard-widget-types` - Available widget types
 
 ## Database Collections
 - `users` - User accounts with credentials

@@ -758,6 +758,15 @@ async def get_staffing_overview(
     for app in apparatus_list:
         all_user_ids.extend(app.get("current_crew", []))
     
+    # Count apparatus per user for cross-staffing detection
+    user_apparatus_count = {}
+    for app in apparatus_list:
+        for uid in app.get("current_crew", []):
+            user_apparatus_count[uid] = user_apparatus_count.get(uid, 0) + 1
+    
+    # Users who are cross-staffed (on 2 apparatus)
+    cross_staffed_users = {uid for uid, count in user_apparatus_count.items() if count >= 2}
+    
     users = await db.users.find(
         {"user_id": {"$in": all_user_ids}},
         {"_id": 0, "user_id": 1, "name": 1, "credentials": 1}
@@ -770,16 +779,29 @@ async def get_staffing_overview(
         "on_duty": len([a for a in apparatus_list if a.get("status") == ApparatusStatus.ON_DUTY.value]),
         "off_duty": len([a for a in apparatus_list if a.get("status") == ApparatusStatus.OFF_DUTY.value]),
         "out_of_service": len([a for a in apparatus_list if a.get("status") == ApparatusStatus.OUT_OF_SERVICE.value]),
-        "total_personnel": len(all_user_ids),
+        "total_personnel": len(set(all_user_ids)),  # Unique users
+        "cross_staffed_count": len(cross_staffed_users),
         "apparatus": []
     }
     
     for app in apparatus_list:
-        crew_details = [user_map.get(uid, {"user_id": uid, "name": "Unknown"}) for uid in app.get("current_crew", [])]
+        crew_details = []
+        has_cross_staffed = False
+        for uid in app.get("current_crew", []):
+            user_info = user_map.get(uid, {"user_id": uid, "name": "Unknown"})
+            is_cross_staffed = uid in cross_staffed_users
+            if is_cross_staffed:
+                has_cross_staffed = True
+            crew_details.append({
+                **user_info,
+                "is_cross_staffed": is_cross_staffed
+            })
+        
         overview["apparatus"].append({
             **app,
             "crew_details": crew_details,
-            "staffing_level": f"{len(app.get('current_crew', []))}/{app.get('max_positions', 4)}"
+            "staffing_level": f"{len(app.get('current_crew', []))}/{app.get('max_positions', 4)}",
+            "has_cross_staffed_member": has_cross_staffed
         })
     
     return overview

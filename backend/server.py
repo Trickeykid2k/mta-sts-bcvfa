@@ -1120,6 +1120,8 @@ Last Updated: January 2025
             "updated_at": datetime.now(timezone.utc).isoformat()
         }
         await db.terms.insert_one(terms)
+        # Return the terms without the _id field
+        return {k: v for k, v in terms.items() if k != '_id'}
     return terms
 
 

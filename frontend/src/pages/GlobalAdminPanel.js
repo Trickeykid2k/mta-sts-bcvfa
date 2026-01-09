@@ -566,13 +566,39 @@ export default function GlobalAdminPanel() {
                                 ))}
                               </SelectContent>
                             </Select>
+                            <Select
+                              value={entry.company_id}
+                              onValueChange={(value) => updateEntry(index, 'company_id', value)}
+                            >
+                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
+                                <SelectValue placeholder="Company *" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-zinc-900 border-zinc-800">
+                                {companies.map(c => (
+                                  <SelectItem key={c.company_id} value={c.company_id}>{c.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                             <Input
                               type="number"
                               placeholder="Max Positions"
                               value={entry.max_positions}
                               onChange={(e) => updateEntry(index, 'max_positions', e.target.value)}
-                              className="bg-zinc-950 border-zinc-800"
+                              className="bg-zinc-950 border-zinc-800 w-24"
                             />
+                            <Select
+                              value={entry.status}
+                              onValueChange={(value) => updateEntry(index, 'status', value)}
+                            >
+                              <SelectTrigger className="bg-zinc-950 border-zinc-800 w-28">
+                                <SelectValue placeholder="Status" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-zinc-900 border-zinc-800">
+                                <SelectItem value="off_duty">Off Duty</SelectItem>
+                                <SelectItem value="on_duty">On Duty</SelectItem>
+                                <SelectItem value="out_of_service">OOS</SelectItem>
+                              </SelectContent>
+                            </Select>
                             <Button
                               variant="ghost"
                               size="sm"

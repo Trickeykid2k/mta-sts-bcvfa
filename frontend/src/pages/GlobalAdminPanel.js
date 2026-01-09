@@ -66,7 +66,6 @@ export default function GlobalAdminPanel() {
         setWidgetTypes(data.widget_types || []);
       }
       if (staffingRes.ok) setMinimumStaffing(await staffingRes.json());
-      }
     } catch (error) {
       console.error('Failed to fetch data:', error);
     } finally {

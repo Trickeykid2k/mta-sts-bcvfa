@@ -269,7 +269,21 @@ export default function Dashboard() {
                 >
                   <div className="flex items-start justify-between mb-3">
                     <div>
-                      <h3 className="font-heading font-bold text-white text-lg">{apparatus.name}</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-heading font-bold text-white text-lg">{apparatus.name}</h3>
+                        {apparatus.has_cross_staffed_member && (
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger>
+                                <CrossStaffedIcon />
+                              </TooltipTrigger>
+                              <TooltipContent className="bg-zinc-800 border-zinc-700">
+                                <p>Has cross-staffed member(s)</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        )}
+                      </div>
                       <p className="text-zinc-500 text-xs font-mono uppercase">{apparatus.apparatus_type}</p>
                     </div>
                     <Badge className={`${statusClass} text-xs`}>

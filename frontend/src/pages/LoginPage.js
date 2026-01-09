@@ -43,7 +43,7 @@ export default function LoginPage() {
               Baltimore County
             </h2>
             <p className="text-zinc-400">
-              Volunteer Firefighter's Association
+              Volunteer Firefighter&apos;s Association
             </p>
           </div>
 

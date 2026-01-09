@@ -148,7 +148,7 @@ export default function Dashboard() {
 
         {/* Stats */}
         {overview && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
             <div className="control-card p-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-sm bg-zinc-800 flex items-center justify-center">
@@ -196,6 +196,20 @@ export default function Dashboard() {
                 </div>
               </div>
             </div>
+
+            {overview.cross_staffed_count > 0 && (
+              <div className="control-card p-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-sm bg-yellow-400 flex items-center justify-center">
+                    <ArrowLeftRight className="w-5 h-5 text-black" />
+                  </div>
+                  <div>
+                    <p className="text-label">Cross-Staffed</p>
+                    <p className="text-2xl font-heading font-bold text-yellow-400">{overview.cross_staffed_count}</p>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useWebSocket } from '@/context/WebSocketContext';
@@ -26,18 +26,7 @@ export default function Dashboard() {
     battalion_id: '',
   });
 
-  useEffect(() => {
-    fetchData();
-  }, [filters]);
-
-  useEffect(() => {
-    // Handle real-time updates
-    if (lastMessage?.type === 'apparatus_update') {
-      fetchData();
-    }
-  }, [lastMessage]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const params = new URLSearchParams();
       if (filters.company_id) params.append('company_id', filters.company_id);
@@ -57,7 +46,18 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filters]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  useEffect(() => {
+    // Handle real-time updates
+    if (lastMessage?.type === 'apparatus_update') {
+      fetchData();
+    }
+  }, [lastMessage, fetchData]);
 
   const handleJoinApparatus = async (apparatusId) => {
     try {

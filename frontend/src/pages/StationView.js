@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { API } from '@/App';
 import Layout from '@/components/Layout';
@@ -15,11 +15,7 @@ export default function StationView() {
   const [loading, setLoading] = useState(true);
   const [stationData, setStationData] = useState(null);
 
-  useEffect(() => {
-    fetchStationData();
-  }, [stationId]);
-
-  const fetchStationData = async () => {
+  const fetchStationData = useCallback(async () => {
     try {
       const response = await fetch(`${API}/stations/${stationId}`, {
         credentials: 'include',
@@ -36,7 +32,11 @@ export default function StationView() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [stationId]);
+
+  useEffect(() => {
+    fetchStationData();
+  }, [fetchStationData]);
 
   const getStatusClass = (status, crewCount) => {
     if (status === 'out_of_service') return 'status-out-of-service';

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useWebSocket } from '@/context/WebSocketContext';
 import { API } from '@/App';
@@ -28,17 +28,7 @@ export default function PassOnLogs() {
     content: '',
   });
 
-  useEffect(() => {
-    fetchData();
-  }, [filter]);
-
-  useEffect(() => {
-    if (lastMessage?.type === 'new_pass_on_log') {
-      fetchData();
-    }
-  }, [lastMessage]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const params = new URLSearchParams();
       if (filter.type && filter.type !== 'all') params.append('log_type', filter.type);
@@ -56,7 +46,17 @@ export default function PassOnLogs() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  useEffect(() => {
+    if (lastMessage?.type === 'new_pass_on_log') {
+      fetchData();
+    }
+  }, [lastMessage, fetchData]);
 
   const createLog = async () => {
     if (!newLog.title || !newLog.content) {

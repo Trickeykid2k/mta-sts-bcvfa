@@ -89,8 +89,17 @@
 
 /* Pass-on log entry */
 .log-entry {
-  @apply control-card p-4;
+  background-color: rgba(24, 24, 27, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px);
+  border-radius: 0.125rem;
+  padding: 1rem;
   border-left: 3px solid;
+  transition: border-color 0.3s;
+}
+
+.log-entry:hover {
+  border-color: rgba(255, 255, 255, 0.1);
 }
 
 .log-entry-all { border-left-color: #3b82f6; }

@@ -197,7 +197,7 @@ export default function GlobalAdminPanel() {
       setImportResults(results);
 
       if (results.success > 0) {
-        toast.success(`Successfully imported ${results.success} entries`);
+        toast.success(`Successfully imported ${results.success} entries${results.updated ? ` (${results.updated} updated, ${results.created} created)` : ''}`);
         fetchData();
       }
       if (results.failed > 0) {
@@ -216,7 +216,7 @@ export default function GlobalAdminPanel() {
     if (importType === 'stations') {
       content = 'name,company_id,battalion_id,zone_id\nStation 1,comp_xxx,bat_xxx,zone_xxx';
     } else if (importType === 'apparatus') {
-      content = 'name,apparatus_type,station_id,company_id,max_positions\nEngine 1,Engine,sta_xxx,comp_xxx,4';
+      content = 'apparatus_id,name,apparatus_type,station_id,company_id,max_positions,status\n,Engine 301,Engine,sta_xxx,comp_xxx,4,off_duty\napp_existing,Engine 302,Engine,sta_xxx,comp_xxx,6,on_duty';
     } else {
       content = 'email,name,losap_number,phone,admin_level,company_ids\njohn@example.com,John Doe,12345,410-555-0123,member,comp_xxx;comp_yyy';
     }
@@ -228,6 +228,38 @@ export default function GlobalAdminPanel() {
     a.download = `${importType}_template.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  // Save minimum staffing
+  const saveMinimumStaffing = async () => {
+    setSavingStaffing(true);
+    try {
+      const response = await fetch(`${API}/minimum-staffing`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(minimumStaffing),
+      });
+
+      if (response.ok) {
+        toast.success('Minimum staffing requirements saved');
+        const updated = await response.json();
+        setMinimumStaffing(updated);
+      } else {
+        toast.error('Failed to save minimum staffing');
+      }
+    } catch (error) {
+      toast.error('Failed to save: ' + error.message);
+    } finally {
+      setSavingStaffing(false);
+    }
+  };
+
+  // Update minimum staffing entry
+  const updateStaffingEntry = (index, field, value) => {
+    const updated = [...minimumStaffing];
+    updated[index][field] = field === 'minimum_positions' ? parseInt(value) || 0 : value;
+    setMinimumStaffing(updated);
   };
 
   // Load dashboard config for editing

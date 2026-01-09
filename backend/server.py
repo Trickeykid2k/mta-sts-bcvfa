@@ -1,15 +1,18 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, WebSocket, WebSocketDisconnect, Request, Response, Query
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from typing import List, Optional, Dict, Any
 import uuid
-from datetime import datetime, timezone
-
+from datetime import datetime, timezone, timedelta
+import httpx
+import json
+from enum import Enum
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,56 +22,1133 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+# Create the main app
+app = FastAPI(title="BCVFA Staffing System")
 
-# Create a router with the /api prefix
+# Create router with /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+
+# ============ ENUMS ============
+class AdminLevel(str, Enum):
+    COUNTY_WIDE = "county_wide"
+    DISTRICT = "district"
+    STATION = "station"
+    OFFICER = "officer"
+    CREW_LEADER = "crew_leader"
+    MEMBER = "member"
+
+class ApparatusStatus(str, Enum):
+    ON_DUTY = "on_duty"
+    OFF_DUTY = "off_duty"
+    OUT_OF_SERVICE = "out_of_service"
+
+class NotificationType(str, Enum):
+    PAGE = "page"
+    STAFFING_UPDATE = "staffing_update"
+    INCIDENT = "incident"
+    APPROVAL_REQUEST = "approval_request"
+    TIMER_FOLLOWUP = "timer_followup"
+
+class PassOnLogType(str, Enum):
+    ALL = "all"
+    EMS = "ems"
+    FIRE = "fire"
+    BATTALION = "battalion"
+
+
+# ============ PYDANTIC MODELS ============
+class CredentialLevels(BaseModel):
+    ems: List[str] = []  # CPR, EMT, EMTA, Paramedic
+    fire: List[str] = []  # Rookie, Firefighter, Senior FF
+    specialty: List[str] = []  # Confined Space, Collapse, Diver, HazMat, Rope Rescue, Swift Water, Trench
+    driver: List[str] = []  # Small vehicle, EMS driver, Engine, Squad, Truck
+    officer: List[str] = []  # Fire Officer I-IV, HazMat IC, ISO
+
+class UserBase(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str
+    email: str
+    name: str
+    picture: Optional[str] = None
+    losap_number: Optional[str] = None
+    phone: Optional[str] = None
+    admin_level: AdminLevel = AdminLevel.MEMBER
+    company_ids: List[str] = []
+    battalion_id: Optional[str] = None
+    zone_id: Optional[str] = None
+    station_id: Optional[str] = None
+    credentials: CredentialLevels = CredentialLevels()
+    devices: List[str] = []
+    terms_accepted: bool = False
+    terms_accepted_at: Optional[str] = None
+    is_suspended: bool = False
+    available_from_home: bool = False
+    created_at: str
+    updated_at: Optional[str] = None
+
+class UserRegistration(BaseModel):
+    losap_number: str
+    phone: str
+    company_ids: List[str]
+    credentials: CredentialLevels
+    device_info: Optional[str] = None
+
+class Company(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    company_id: str
+    name: str
+    battalion_id: Optional[str] = None
+    zone_id: Optional[str] = None
+    created_at: str
+
+class CompanyCreate(BaseModel):
+    name: str
+    battalion_id: Optional[str] = None
+    zone_id: Optional[str] = None
+
+class Battalion(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    battalion_id: str
+    name: str  # West, Central, East
+    created_at: str
+
+class Zone(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    zone_id: str
+    name: str
+    battalion_id: str
+    created_at: str
+
+class Station(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    station_id: str
+    name: str
+    company_id: str
+    battalion_id: Optional[str] = None
+    zone_id: Optional[str] = None
+    tv_display_url: Optional[str] = None
+    created_at: str
+
+class StationCreate(BaseModel):
+    name: str
+    company_id: str
+    battalion_id: Optional[str] = None
+    zone_id: Optional[str] = None
+
+class Apparatus(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    apparatus_id: str
+    name: str
+    apparatus_type: str  # Engine, Truck, Squad, Ambulance, etc.
+    station_id: str
+    company_id: str
+    status: ApparatusStatus = ApparatusStatus.OFF_DUTY
+    max_positions: int = 4
+    current_crew: List[str] = []  # user_ids
+    crew_leader_id: Optional[str] = None
+    created_at: str
+    updated_at: Optional[str] = None
+
+class ApparatusCreate(BaseModel):
+    name: str
+    apparatus_type: str
+    station_id: str
+    company_id: str
+    max_positions: int = 4
+
+class ApparatusUpdate(BaseModel):
+    status: Optional[ApparatusStatus] = None
+    max_positions: Optional[int] = None
+    crew_leader_id: Optional[str] = None
+
+class Notification(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    notification_id: str
+    notification_type: NotificationType
+    title: str
+    message: str
+    sender_id: str
+    target_type: str  # user, station, battalion, all
+    target_ids: List[str] = []
+    is_read: bool = False
+    created_at: str
+
+class NotificationCreate(BaseModel):
+    notification_type: NotificationType
+    title: str
+    message: str
+    target_type: str
+    target_ids: List[str] = []
+
+class PassOnLog(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    log_id: str
+    log_type: PassOnLogType
+    battalion_id: Optional[str] = None  # For battalion-specific logs
+    title: str
+    content: str
+    author_id: str
+    author_name: str
+    created_at: str
+
+class PassOnLogCreate(BaseModel):
+    log_type: PassOnLogType
+    battalion_id: Optional[str] = None
+    title: str
+    content: str
+
+class TermsAcceptance(BaseModel):
+    accepted: bool
+    device_info: Optional[str] = None
+
+
+# ============ WEBSOCKET MANAGER ============
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: Dict[str, WebSocket] = {}
     
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
-
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
+    async def connect(self, websocket: WebSocket, user_id: str):
+        await websocket.accept()
+        self.active_connections[user_id] = websocket
+        logger.info(f"WebSocket connected: {user_id}")
     
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
+    def disconnect(self, user_id: str):
+        if user_id in self.active_connections:
+            del self.active_connections[user_id]
+            logger.info(f"WebSocket disconnected: {user_id}")
     
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+    async def send_personal(self, message: dict, user_id: str):
+        if user_id in self.active_connections:
+            await self.active_connections[user_id].send_json(message)
+    
+    async def broadcast(self, message: dict, user_ids: List[str] = None):
+        if user_ids:
+            for user_id in user_ids:
+                if user_id in self.active_connections:
+                    await self.active_connections[user_id].send_json(message)
+        else:
+            for connection in self.active_connections.values():
+                await connection.send_json(message)
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+manager = ConnectionManager()
 
-# Include the router in the main app
+
+# ============ AUTH HELPERS ============
+async def get_session_from_token(token: str) -> Optional[dict]:
+    session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if not session:
+        return None
+    expires_at = session.get("expires_at")
+    if isinstance(expires_at, str):
+        expires_at = datetime.fromisoformat(expires_at)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        return None
+    return session
+
+async def get_current_user(request: Request) -> UserBase:
+    # Check cookie first
+    token = request.cookies.get("session_token")
+    # Fallback to Authorization header
+    if not token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header.split(" ")[1]
+    
+    if not token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    session = await get_session_from_token(token)
+    if not session:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    
+    user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    
+    if user.get("is_suspended"):
+        raise HTTPException(status_code=403, detail="Account suspended")
+    
+    return UserBase(**user)
+
+def require_admin_level(min_level: AdminLevel):
+    level_hierarchy = {
+        AdminLevel.COUNTY_WIDE: 6,
+        AdminLevel.DISTRICT: 5,
+        AdminLevel.STATION: 4,
+        AdminLevel.OFFICER: 3,
+        AdminLevel.CREW_LEADER: 2,
+        AdminLevel.MEMBER: 1
+    }
+    
+    async def check_level(user: UserBase = Depends(get_current_user)):
+        user_level = level_hierarchy.get(user.admin_level, 0)
+        required_level = level_hierarchy.get(min_level, 0)
+        if user_level < required_level:
+            raise HTTPException(status_code=403, detail="Insufficient permissions")
+        return user
+    return check_level
+
+
+# ============ AUTH ROUTES ============
+@api_router.post("/auth/session")
+async def create_session(request: Request, response: Response):
+    """Exchange session_id from Emergent Auth for session_token"""
+    body = await request.json()
+    session_id = body.get("session_id")
+    
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session_id required")
+    
+    # Fetch user data from Emergent Auth
+    async with httpx.AsyncClient() as client_http:
+        auth_response = await client_http.get(
+            "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+            headers={"X-Session-ID": session_id}
+        )
+    
+    if auth_response.status_code != 200:
+        raise HTTPException(status_code=401, detail="Invalid session_id")
+    
+    auth_data = auth_response.json()
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Check if user exists
+    existing_user = await db.users.find_one({"email": auth_data["email"]}, {"_id": 0})
+    
+    if existing_user:
+        user_id = existing_user["user_id"]
+        # Update user info
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$set": {"name": auth_data["name"], "picture": auth_data.get("picture"), "updated_at": now}}
+        )
+    else:
+        # Create new user
+        new_user = {
+            "user_id": user_id,
+            "email": auth_data["email"],
+            "name": auth_data["name"],
+            "picture": auth_data.get("picture"),
+            "admin_level": AdminLevel.MEMBER.value,
+            "company_ids": [],
+            "credentials": {"ems": [], "fire": [], "specialty": [], "driver": [], "officer": []},
+            "devices": [],
+            "terms_accepted": False,
+            "is_suspended": False,
+            "available_from_home": False,
+            "created_at": now
+        }
+        await db.users.insert_one(new_user)
+    
+    # Create session
+    session_token = f"sess_{uuid.uuid4().hex}"
+    expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
+    
+    await db.user_sessions.insert_one({
+        "user_id": user_id,
+        "session_token": session_token,
+        "expires_at": expires_at,
+        "created_at": now
+    })
+    
+    # Set cookie
+    response.set_cookie(
+        key="session_token",
+        value=session_token,
+        httponly=True,
+        secure=True,
+        samesite="none",
+        path="/",
+        max_age=7 * 24 * 60 * 60
+    )
+    
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    return {"user": user, "session_token": session_token}
+
+@api_router.get("/auth/me")
+async def get_me(user: UserBase = Depends(get_current_user)):
+    """Get current user"""
+    return user
+
+@api_router.post("/auth/logout")
+async def logout(request: Request, response: Response):
+    """Logout and clear session"""
+    token = request.cookies.get("session_token")
+    if token:
+        await db.user_sessions.delete_one({"session_token": token})
+    response.delete_cookie("session_token", path="/")
+    return {"message": "Logged out"}
+
+@api_router.post("/auth/register")
+async def complete_registration(data: UserRegistration, user: UserBase = Depends(get_current_user)):
+    """Complete user registration with firefighter-specific data"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    update_data = {
+        "losap_number": data.losap_number,
+        "phone": data.phone,
+        "company_ids": data.company_ids,
+        "credentials": data.credentials.model_dump(),
+        "updated_at": now
+    }
+    
+    if data.device_info:
+        update_data["devices"] = [data.device_info]
+    
+    await db.users.update_one({"user_id": user.user_id}, {"$set": update_data})
+    
+    updated_user = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})
+    return updated_user
+
+@api_router.post("/auth/accept-terms")
+async def accept_terms(data: TermsAcceptance, user: UserBase = Depends(get_current_user)):
+    """Accept terms and conditions"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    update_data = {
+        "terms_accepted": data.accepted,
+        "terms_accepted_at": now,
+        "updated_at": now
+    }
+    
+    if data.device_info and data.device_info not in user.devices:
+        await db.users.update_one(
+            {"user_id": user.user_id},
+            {"$addToSet": {"devices": data.device_info}}
+        )
+    
+    await db.users.update_one({"user_id": user.user_id}, {"$set": update_data})
+    
+    updated_user = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})
+    return updated_user
+
+
+# ============ COMPANY ROUTES ============
+@api_router.get("/companies", response_model=List[Company])
+async def get_companies(user: UserBase = Depends(get_current_user)):
+    """Get all companies"""
+    companies = await db.companies.find({}, {"_id": 0}).to_list(1000)
+    return companies
+
+@api_router.post("/companies", response_model=Company)
+async def create_company(data: CompanyCreate, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Create a company (County-Wide only)"""
+    company_id = f"comp_{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    
+    company = {
+        "company_id": company_id,
+        "name": data.name,
+        "battalion_id": data.battalion_id,
+        "zone_id": data.zone_id,
+        "created_at": now
+    }
+    
+    await db.companies.insert_one(company)
+    return Company(**company)
+
+@api_router.delete("/companies/{company_id}")
+async def delete_company(company_id: str, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Delete a company (County-Wide only)"""
+    result = await db.companies.delete_one({"company_id": company_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Company not found")
+    return {"message": "Company deleted"}
+
+@api_router.put("/companies/{company_id}")
+async def update_company(company_id: str, data: CompanyCreate, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Update a company (County-Wide only)"""
+    result = await db.companies.update_one(
+        {"company_id": company_id},
+        {"$set": {"name": data.name, "battalion_id": data.battalion_id, "zone_id": data.zone_id}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Company not found")
+    updated = await db.companies.find_one({"company_id": company_id}, {"_id": 0})
+    return Company(**updated)
+
+
+# ============ BATTALION & ZONE ROUTES ============
+@api_router.get("/battalions", response_model=List[Battalion])
+async def get_battalions(user: UserBase = Depends(get_current_user)):
+    """Get all battalions"""
+    battalions = await db.battalions.find({}, {"_id": 0}).to_list(100)
+    return battalions
+
+@api_router.post("/battalions", response_model=Battalion)
+async def create_battalion(name: str = Query(...), user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Create a battalion (County-Wide only)"""
+    battalion_id = f"bat_{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    
+    battalion = {"battalion_id": battalion_id, "name": name, "created_at": now}
+    await db.battalions.insert_one(battalion)
+    return Battalion(**battalion)
+
+@api_router.get("/zones", response_model=List[Zone])
+async def get_zones(battalion_id: Optional[str] = None, user: UserBase = Depends(get_current_user)):
+    """Get zones, optionally filtered by battalion"""
+    query = {}
+    if battalion_id:
+        query["battalion_id"] = battalion_id
+    zones = await db.zones.find(query, {"_id": 0}).to_list(100)
+    return zones
+
+@api_router.post("/zones", response_model=Zone)
+async def create_zone(name: str = Query(...), battalion_id: str = Query(...), user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Create a zone (County-Wide only)"""
+    zone_id = f"zone_{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    
+    zone = {"zone_id": zone_id, "name": name, "battalion_id": battalion_id, "created_at": now}
+    await db.zones.insert_one(zone)
+    return Zone(**zone)
+
+
+# ============ STATION ROUTES ============
+@api_router.get("/stations", response_model=List[Station])
+async def get_stations(
+    company_id: Optional[str] = None,
+    battalion_id: Optional[str] = None,
+    user: UserBase = Depends(get_current_user)
+):
+    """Get stations with optional filters"""
+    query = {}
+    if company_id:
+        query["company_id"] = company_id
+    if battalion_id:
+        query["battalion_id"] = battalion_id
+    stations = await db.stations.find(query, {"_id": 0}).to_list(1000)
+    return stations
+
+@api_router.post("/stations", response_model=Station)
+async def create_station(data: StationCreate, user: UserBase = Depends(require_admin_level(AdminLevel.STATION))):
+    """Create a station"""
+    station_id = f"sta_{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    
+    station = {
+        "station_id": station_id,
+        "name": data.name,
+        "company_id": data.company_id,
+        "battalion_id": data.battalion_id,
+        "zone_id": data.zone_id,
+        "created_at": now
+    }
+    
+    await db.stations.insert_one(station)
+    return Station(**station)
+
+@api_router.get("/stations/{station_id}")
+async def get_station(station_id: str, user: UserBase = Depends(get_current_user)):
+    """Get station details with apparatus and staffing"""
+    station = await db.stations.find_one({"station_id": station_id}, {"_id": 0})
+    if not station:
+        raise HTTPException(status_code=404, detail="Station not found")
+    
+    apparatus = await db.apparatus.find({"station_id": station_id}, {"_id": 0}).to_list(100)
+    
+    # Get nearby stations (same battalion)
+    nearby = []
+    if station.get("battalion_id"):
+        nearby = await db.stations.find(
+            {"battalion_id": station["battalion_id"], "station_id": {"$ne": station_id}},
+            {"_id": 0}
+        ).to_list(3)
+    
+    return {"station": station, "apparatus": apparatus, "nearby_stations": nearby}
+
+
+# ============ APPARATUS ROUTES ============
+@api_router.get("/apparatus", response_model=List[Apparatus])
+async def get_apparatus(
+    station_id: Optional[str] = None,
+    company_id: Optional[str] = None,
+    status: Optional[ApparatusStatus] = None,
+    user: UserBase = Depends(get_current_user)
+):
+    """Get apparatus with optional filters"""
+    query = {}
+    if station_id:
+        query["station_id"] = station_id
+    if company_id:
+        query["company_id"] = company_id
+    if status:
+        query["status"] = status.value
+    
+    apparatus = await db.apparatus.find(query, {"_id": 0}).to_list(1000)
+    return apparatus
+
+@api_router.post("/apparatus", response_model=Apparatus)
+async def create_apparatus(data: ApparatusCreate, user: UserBase = Depends(require_admin_level(AdminLevel.STATION))):
+    """Create apparatus"""
+    apparatus_id = f"app_{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    
+    apparatus = {
+        "apparatus_id": apparatus_id,
+        "name": data.name,
+        "apparatus_type": data.apparatus_type,
+        "station_id": data.station_id,
+        "company_id": data.company_id,
+        "status": ApparatusStatus.OFF_DUTY.value,
+        "max_positions": data.max_positions,
+        "current_crew": [],
+        "created_at": now
+    }
+    
+    await db.apparatus.insert_one(apparatus)
+    return Apparatus(**apparatus)
+
+@api_router.put("/apparatus/{apparatus_id}")
+async def update_apparatus(apparatus_id: str, data: ApparatusUpdate, user: UserBase = Depends(require_admin_level(AdminLevel.OFFICER))):
+    """Update apparatus status/config"""
+    now = datetime.now(timezone.utc).isoformat()
+    update_data = {"updated_at": now}
+    
+    if data.status:
+        update_data["status"] = data.status.value
+    if data.max_positions:
+        update_data["max_positions"] = data.max_positions
+    if data.crew_leader_id:
+        update_data["crew_leader_id"] = data.crew_leader_id
+    
+    result = await db.apparatus.update_one({"apparatus_id": apparatus_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Apparatus not found")
+    
+    updated = await db.apparatus.find_one({"apparatus_id": apparatus_id}, {"_id": 0})
+    
+    # Broadcast status change
+    await manager.broadcast({"type": "apparatus_update", "apparatus": updated})
+    
+    return Apparatus(**updated)
+
+@api_router.post("/apparatus/{apparatus_id}/join")
+async def join_apparatus(apparatus_id: str, user: UserBase = Depends(get_current_user)):
+    """Join apparatus crew"""
+    apparatus = await db.apparatus.find_one({"apparatus_id": apparatus_id}, {"_id": 0})
+    if not apparatus:
+        raise HTTPException(status_code=404, detail="Apparatus not found")
+    
+    if user.user_id in apparatus.get("current_crew", []):
+        raise HTTPException(status_code=400, detail="Already on this crew")
+    
+    if len(apparatus.get("current_crew", [])) >= apparatus.get("max_positions", 4):
+        raise HTTPException(status_code=400, detail="Apparatus is fully staffed")
+    
+    now = datetime.now(timezone.utc).isoformat()
+    await db.apparatus.update_one(
+        {"apparatus_id": apparatus_id},
+        {"$addToSet": {"current_crew": user.user_id}, "$set": {"updated_at": now}}
+    )
+    
+    # Auto set to on_duty if first crew member
+    if len(apparatus.get("current_crew", [])) == 0:
+        await db.apparatus.update_one(
+            {"apparatus_id": apparatus_id},
+            {"$set": {"status": ApparatusStatus.ON_DUTY.value}}
+        )
+    
+    updated = await db.apparatus.find_one({"apparatus_id": apparatus_id}, {"_id": 0})
+    
+    # Notify crew leader
+    if updated.get("crew_leader_id"):
+        notification = {
+            "notification_id": f"notif_{uuid.uuid4().hex[:8]}",
+            "notification_type": NotificationType.STAFFING_UPDATE.value,
+            "title": "Crew Member Joined",
+            "message": f"{user.name} joined {updated['name']}",
+            "sender_id": "system",
+            "target_type": "user",
+            "target_ids": [updated["crew_leader_id"]],
+            "is_read": False,
+            "created_at": now
+        }
+        await db.notifications.insert_one(notification)
+        await manager.send_personal({"type": "notification", "notification": notification}, updated["crew_leader_id"])
+    
+    # Broadcast update
+    await manager.broadcast({"type": "apparatus_update", "apparatus": updated})
+    
+    return Apparatus(**updated)
+
+@api_router.post("/apparatus/{apparatus_id}/leave")
+async def leave_apparatus(apparatus_id: str, user: UserBase = Depends(get_current_user)):
+    """Leave apparatus crew"""
+    apparatus = await db.apparatus.find_one({"apparatus_id": apparatus_id}, {"_id": 0})
+    if not apparatus:
+        raise HTTPException(status_code=404, detail="Apparatus not found")
+    
+    if user.user_id not in apparatus.get("current_crew", []):
+        raise HTTPException(status_code=400, detail="Not on this crew")
+    
+    now = datetime.now(timezone.utc).isoformat()
+    await db.apparatus.update_one(
+        {"apparatus_id": apparatus_id},
+        {"$pull": {"current_crew": user.user_id}, "$set": {"updated_at": now}}
+    )
+    
+    updated = await db.apparatus.find_one({"apparatus_id": apparatus_id}, {"_id": 0})
+    
+    # Auto set to off_duty if no crew
+    if len(updated.get("current_crew", [])) == 0:
+        await db.apparatus.update_one(
+            {"apparatus_id": apparatus_id},
+            {"$set": {"status": ApparatusStatus.OFF_DUTY.value}}
+        )
+        updated = await db.apparatus.find_one({"apparatus_id": apparatus_id}, {"_id": 0})
+    
+    # Notify crew leader
+    if updated.get("crew_leader_id"):
+        notification = {
+            "notification_id": f"notif_{uuid.uuid4().hex[:8]}",
+            "notification_type": NotificationType.STAFFING_UPDATE.value,
+            "title": "Crew Member Left",
+            "message": f"{user.name} left {updated['name']}",
+            "sender_id": "system",
+            "target_type": "user",
+            "target_ids": [updated["crew_leader_id"]],
+            "is_read": False,
+            "created_at": now
+        }
+        await db.notifications.insert_one(notification)
+        await manager.send_personal({"type": "notification", "notification": notification}, updated["crew_leader_id"])
+    
+    # Broadcast update
+    await manager.broadcast({"type": "apparatus_update", "apparatus": updated})
+    
+    return Apparatus(**updated)
+
+
+# ============ STAFFING OVERVIEW ============
+@api_router.get("/staffing/overview")
+async def get_staffing_overview(
+    battalion_id: Optional[str] = None,
+    company_id: Optional[str] = None,
+    user: UserBase = Depends(get_current_user)
+):
+    """Get staffing overview with filters"""
+    apparatus_query = {}
+    if company_id:
+        apparatus_query["company_id"] = company_id
+    if battalion_id:
+        # Get companies in battalion
+        companies = await db.companies.find({"battalion_id": battalion_id}, {"_id": 0, "company_id": 1}).to_list(100)
+        company_ids = [c["company_id"] for c in companies]
+        apparatus_query["company_id"] = {"$in": company_ids}
+    
+    apparatus_list = await db.apparatus.find(apparatus_query, {"_id": 0}).to_list(1000)
+    
+    # Get user details for crews
+    all_user_ids = []
+    for app in apparatus_list:
+        all_user_ids.extend(app.get("current_crew", []))
+    
+    users = await db.users.find(
+        {"user_id": {"$in": all_user_ids}},
+        {"_id": 0, "user_id": 1, "name": 1, "credentials": 1}
+    ).to_list(1000)
+    user_map = {u["user_id"]: u for u in users}
+    
+    # Build response
+    overview = {
+        "total_apparatus": len(apparatus_list),
+        "on_duty": len([a for a in apparatus_list if a.get("status") == ApparatusStatus.ON_DUTY.value]),
+        "off_duty": len([a for a in apparatus_list if a.get("status") == ApparatusStatus.OFF_DUTY.value]),
+        "out_of_service": len([a for a in apparatus_list if a.get("status") == ApparatusStatus.OUT_OF_SERVICE.value]),
+        "total_personnel": len(all_user_ids),
+        "apparatus": []
+    }
+    
+    for app in apparatus_list:
+        crew_details = [user_map.get(uid, {"user_id": uid, "name": "Unknown"}) for uid in app.get("current_crew", [])]
+        overview["apparatus"].append({
+            **app,
+            "crew_details": crew_details,
+            "staffing_level": f"{len(app.get('current_crew', []))}/{app.get('max_positions', 4)}"
+        })
+    
+    return overview
+
+
+# ============ NOTIFICATIONS ============
+@api_router.get("/notifications")
+async def get_notifications(user: UserBase = Depends(get_current_user)):
+    """Get user notifications"""
+    notifications = await db.notifications.find(
+        {"$or": [
+            {"target_type": "all"},
+            {"target_ids": user.user_id},
+            {"target_ids": user.station_id},
+            {"target_ids": user.battalion_id}
+        ]},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    return notifications
+
+@api_router.post("/notifications")
+async def create_notification(data: NotificationCreate, user: UserBase = Depends(require_admin_level(AdminLevel.OFFICER))):
+    """Create and send notification"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    notification = {
+        "notification_id": f"notif_{uuid.uuid4().hex[:8]}",
+        "notification_type": data.notification_type.value,
+        "title": data.title,
+        "message": data.message,
+        "sender_id": user.user_id,
+        "target_type": data.target_type,
+        "target_ids": data.target_ids,
+        "is_read": False,
+        "created_at": now
+    }
+    
+    await db.notifications.insert_one(notification)
+    
+    # Broadcast to targets
+    if data.target_type == "all":
+        await manager.broadcast({"type": "notification", "notification": notification})
+    else:
+        await manager.broadcast({"type": "notification", "notification": notification}, data.target_ids)
+    
+    return Notification(**notification)
+
+@api_router.put("/notifications/{notification_id}/read")
+async def mark_notification_read(notification_id: str, user: UserBase = Depends(get_current_user)):
+    """Mark notification as read"""
+    await db.notifications.update_one(
+        {"notification_id": notification_id},
+        {"$set": {"is_read": True}}
+    )
+    return {"message": "Marked as read"}
+
+
+# ============ PASS-ON LOGS ============
+@api_router.get("/pass-on-logs")
+async def get_pass_on_logs(
+    log_type: Optional[PassOnLogType] = None,
+    battalion_id: Optional[str] = None,
+    user: UserBase = Depends(get_current_user)
+):
+    """Get pass-on logs"""
+    query = {}
+    if log_type:
+        query["log_type"] = log_type.value
+    if battalion_id:
+        query["battalion_id"] = battalion_id
+    
+    logs = await db.pass_on_logs.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return logs
+
+@api_router.post("/pass-on-logs")
+async def create_pass_on_log(data: PassOnLogCreate, user: UserBase = Depends(require_admin_level(AdminLevel.OFFICER))):
+    """Create pass-on log entry"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    log = {
+        "log_id": f"log_{uuid.uuid4().hex[:8]}",
+        "log_type": data.log_type.value,
+        "battalion_id": data.battalion_id,
+        "title": data.title,
+        "content": data.content,
+        "author_id": user.user_id,
+        "author_name": user.name,
+        "created_at": now
+    }
+    
+    await db.pass_on_logs.insert_one(log)
+    
+    # Broadcast new log
+    await manager.broadcast({"type": "new_pass_on_log", "log": log})
+    
+    return PassOnLog(**log)
+
+
+# ============ USER MANAGEMENT ============
+@api_router.get("/users")
+async def get_users(
+    company_id: Optional[str] = None,
+    admin_level: Optional[AdminLevel] = None,
+    user: UserBase = Depends(require_admin_level(AdminLevel.STATION))
+):
+    """Get users with filters"""
+    query = {}
+    if company_id:
+        query["company_ids"] = company_id
+    if admin_level:
+        query["admin_level"] = admin_level.value
+    
+    users = await db.users.find(query, {"_id": 0}).to_list(1000)
+    return users
+
+@api_router.put("/users/{user_id}/admin-level")
+async def update_user_admin_level(user_id: str, level: AdminLevel, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Update user's admin level (County-Wide only)"""
+    result = await db.users.update_one(
+        {"user_id": user_id},
+        {"$set": {"admin_level": level.value, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    updated = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    return updated
+
+@api_router.put("/users/{user_id}/suspend")
+async def suspend_user(user_id: str, suspend: bool = True, user: UserBase = Depends(require_admin_level(AdminLevel.DISTRICT))):
+    """Suspend/unsuspend user (District+ only)"""
+    result = await db.users.update_one(
+        {"user_id": user_id},
+        {"$set": {"is_suspended": suspend, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"message": f"User {'suspended' if suspend else 'unsuspended'}"}
+
+@api_router.put("/users/{user_id}/available")
+async def set_availability(user_id: str, available: bool, user: UserBase = Depends(get_current_user)):
+    """Set availability from home"""
+    if user.user_id != user_id:
+        raise HTTPException(status_code=403, detail="Can only update your own availability")
+    
+    await db.users.update_one(
+        {"user_id": user_id},
+        {"$set": {"available_from_home": available, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    # Broadcast availability change
+    await manager.broadcast({"type": "availability_update", "user_id": user_id, "available": available})
+    
+    return {"message": f"Availability set to {available}"}
+
+
+# ============ MEMBERSHIP APPROVAL ============
+@api_router.get("/membership-requests")
+async def get_membership_requests(user: UserBase = Depends(require_admin_level(AdminLevel.STATION))):
+    """Get pending membership requests for stations"""
+    requests = await db.membership_requests.find(
+        {"status": "pending"},
+        {"_id": 0}
+    ).to_list(100)
+    return requests
+
+@api_router.post("/membership-requests")
+async def request_membership(company_id: str, user: UserBase = Depends(get_current_user)):
+    """Request to join a company"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    request_doc = {
+        "request_id": f"req_{uuid.uuid4().hex[:8]}",
+        "user_id": user.user_id,
+        "user_name": user.name,
+        "company_id": company_id,
+        "status": "pending",
+        "created_at": now
+    }
+    
+    await db.membership_requests.insert_one(request_doc)
+    
+    # Notify station admins
+    station_admins = await db.users.find(
+        {"company_ids": company_id, "admin_level": {"$in": [AdminLevel.STATION.value, AdminLevel.COUNTY_WIDE.value]}},
+        {"_id": 0, "user_id": 1}
+    ).to_list(100)
+    
+    admin_ids = [a["user_id"] for a in station_admins]
+    
+    notification = {
+        "notification_id": f"notif_{uuid.uuid4().hex[:8]}",
+        "notification_type": NotificationType.APPROVAL_REQUEST.value,
+        "title": "Membership Request",
+        "message": f"{user.name} requests to join your company",
+        "sender_id": user.user_id,
+        "target_type": "user",
+        "target_ids": admin_ids,
+        "is_read": False,
+        "created_at": now
+    }
+    await db.notifications.insert_one(notification)
+    await manager.broadcast({"type": "notification", "notification": notification}, admin_ids)
+    
+    return request_doc
+
+@api_router.put("/membership-requests/{request_id}")
+async def handle_membership_request(
+    request_id: str,
+    approved: bool,
+    user: UserBase = Depends(require_admin_level(AdminLevel.STATION))
+):
+    """Approve or reject membership request"""
+    request_doc = await db.membership_requests.find_one({"request_id": request_id}, {"_id": 0})
+    if not request_doc:
+        raise HTTPException(status_code=404, detail="Request not found")
+    
+    now = datetime.now(timezone.utc).isoformat()
+    
+    if approved:
+        # Add company to user
+        await db.users.update_one(
+            {"user_id": request_doc["user_id"]},
+            {"$addToSet": {"company_ids": request_doc["company_id"]}, "$set": {"updated_at": now}}
+        )
+    
+    await db.membership_requests.update_one(
+        {"request_id": request_id},
+        {"$set": {"status": "approved" if approved else "rejected", "handled_by": user.user_id, "handled_at": now}}
+    )
+    
+    # Notify requester
+    notification = {
+        "notification_id": f"notif_{uuid.uuid4().hex[:8]}",
+        "notification_type": NotificationType.APPROVAL_REQUEST.value,
+        "title": "Membership Request " + ("Approved" if approved else "Rejected"),
+        "message": f"Your request has been {'approved' if approved else 'rejected'}",
+        "sender_id": user.user_id,
+        "target_type": "user",
+        "target_ids": [request_doc["user_id"]],
+        "is_read": False,
+        "created_at": now
+    }
+    await db.notifications.insert_one(notification)
+    await manager.send_personal({"type": "notification", "notification": notification}, request_doc["user_id"])
+    
+    return {"message": f"Request {'approved' if approved else 'rejected'}"}
+
+
+# ============ CREDENTIAL CONFIG ============
+@api_router.get("/credentials/config")
+async def get_credentials_config(user: UserBase = Depends(get_current_user)):
+    """Get credential configuration"""
+    config = await db.credential_config.find_one({}, {"_id": 0})
+    if not config:
+        # Default config
+        config = {
+            "ems": ["CPR", "EMT", "EMTA", "Paramedic"],
+            "fire": ["Rookie (1-2yrs)", "Firefighter", "Senior FF"],
+            "specialty": ["Confined Space", "Collapse", "Diver", "HazMat", "Rope Rescue", "Swift Water", "Trench"],
+            "driver": ["Small Vehicle", "EMS Driver", "Engine", "Squad", "Truck"],
+            "officer": ["Fire Officer I", "Fire Officer II", "Fire Officer III", "Fire Officer IV", "HazMat IC", "ISO"]
+        }
+        await db.credential_config.insert_one(config)
+    return config
+
+@api_router.put("/credentials/config")
+async def update_credentials_config(config: dict, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Update credential configuration (County-Wide only)"""
+    await db.credential_config.update_one({}, {"$set": config}, upsert=True)
+    return config
+
+
+# ============ API CONFIG (Placeholder endpoints) ============
+@api_router.get("/api-config")
+async def get_api_config(user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Get API configuration for external integrations"""
+    configs = await db.api_configs.find({}, {"_id": 0}).to_list(100)
+    return configs
+
+@api_router.post("/api-config")
+async def create_api_config(
+    name: str,
+    category: str,  # county-wide, battalion-wide, company-wide
+    config: dict,
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Create API configuration (placeholder for future integrations)"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    api_config = {
+        "config_id": f"api_{uuid.uuid4().hex[:8]}",
+        "name": name,
+        "category": category,
+        "config": config,
+        "enabled": True,
+        "created_at": now
+    }
+    
+    await db.api_configs.insert_one(api_config)
+    return api_config
+
+
+# ============ TERMS & CONDITIONS ============
+@api_router.get("/terms")
+async def get_terms():
+    """Get terms and conditions document"""
+    terms = await db.terms.find_one({}, {"_id": 0})
+    if not terms:
+        terms = {
+            "version": "1.0",
+            "content": """
+BALTIMORE COUNTY VOLUNTEER FIREFIGHTER'S ASSOCIATION
+STAFFING APPLICATION TERMS AND CONDITIONS
+
+1. ACCEPTANCE OF TERMS
+By accessing and using this application, you acknowledge that you have read, understood, and agree to be bound by these Terms and Conditions.
+
+2. USE OF APPLICATION
+This application is intended for use by registered members of the Baltimore County Volunteer Firefighter's Association. You agree to use the application only for lawful purposes related to volunteer firefighting activities.
+
+3. NOTIFICATIONS
+By using this application, you consent to receive push notifications regarding:
+- Staffing updates and requests
+- Emergency pages and alerts
+- Administrative communications
+- Timer-based follow-ups for crew status
+
+4. DATA AND PRIVACY
+Your personal information, including LOSAP number, credentials, and contact information, will be used solely for staffing coordination and emergency response purposes.
+
+5. DEVICE REGISTRATION
+Each device you register will receive notifications. You are responsible for managing your registered devices through the application settings.
+
+6. ACCURACY OF INFORMATION
+You agree to provide accurate and current information regarding your credentials, availability, and contact details.
+
+7. CHANGES TO TERMS
+The Association reserves the right to modify these terms at any time. Continued use of the application constitutes acceptance of any changes.
+
+Last Updated: January 2025
+            """,
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.terms.insert_one(terms)
+    return terms
+
+
+# ============ WEBSOCKET ENDPOINT ============
+@app.websocket("/ws/{user_id}")
+async def websocket_endpoint(websocket: WebSocket, user_id: str):
+    """WebSocket for real-time updates"""
+    await manager.connect(websocket, user_id)
+    try:
+        while True:
+            data = await websocket.receive_text()
+            # Handle ping/pong for keepalive
+            if data == "ping":
+                await websocket.send_text("pong")
+    except WebSocketDisconnect:
+        manager.disconnect(user_id)
+
+
+# ============ HEALTH CHECK ============
+@api_router.get("/health")
+async def health_check():
+    """Health check endpoint"""
+    return {"status": "healthy", "timestamp": datetime.now(timezone.utc).isoformat()}
+
+
+# Include router
 app.include_router(api_router)
 
+# CORS
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
@@ -76,13 +1156,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():

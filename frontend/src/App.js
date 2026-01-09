@@ -138,6 +138,14 @@ function AppRouter() {
         }
       />
       <Route
+        path="/global-admin"
+        element={
+          <ProtectedRoute>
+            <GlobalAdminPanel />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/pass-on-logs"
         element={
           <ProtectedRoute>

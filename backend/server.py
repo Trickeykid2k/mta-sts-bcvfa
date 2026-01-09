@@ -1048,6 +1048,73 @@ async def update_credentials_config(config: dict, user: UserBase = Depends(requi
     return config
 
 
+# ============ MINIMUM STAFFING CONFIGURATION ============
+@api_router.get("/minimum-staffing")
+async def get_minimum_staffing(user: UserBase = Depends(get_current_user)):
+    """Get minimum staffing requirements by apparatus type"""
+    configs = await db.minimum_staffing.find({}, {"_id": 0}).to_list(100)
+    
+    if not configs:
+        # Return default minimum staffing
+        defaults = [
+            {"apparatus_type": "Engine", "minimum_positions": 3, "description": "Minimum for fire suppression operations"},
+            {"apparatus_type": "Truck", "minimum_positions": 4, "description": "Minimum for ladder operations"},
+            {"apparatus_type": "Squad", "minimum_positions": 2, "description": "Minimum for rescue operations"},
+            {"apparatus_type": "Ambulance", "minimum_positions": 2, "description": "Minimum for EMS operations"},
+            {"apparatus_type": "Rescue", "minimum_positions": 4, "description": "Minimum for technical rescue"},
+            {"apparatus_type": "Tanker", "minimum_positions": 2, "description": "Minimum for water supply"},
+            {"apparatus_type": "Brush", "minimum_positions": 2, "description": "Minimum for brush/wildland"},
+            {"apparatus_type": "Boat", "minimum_positions": 2, "description": "Minimum for water rescue"},
+            {"apparatus_type": "Command", "minimum_positions": 1, "description": "Minimum for command vehicle"},
+        ]
+        return defaults
+    
+    return configs
+
+@api_router.put("/minimum-staffing")
+async def update_minimum_staffing(configs: List[dict], user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
+    """Update minimum staffing requirements (County-Wide only)"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Clear existing and insert new
+    await db.minimum_staffing.delete_many({})
+    
+    for config in configs:
+        config["updated_at"] = now
+        config["updated_by"] = user.user_id
+        await db.minimum_staffing.insert_one(config)
+    
+    # Return without _id
+    result = await db.minimum_staffing.find({}, {"_id": 0}).to_list(100)
+    return result
+
+@api_router.put("/minimum-staffing/{apparatus_type}")
+async def update_single_minimum_staffing(
+    apparatus_type: str,
+    minimum_positions: int,
+    description: Optional[str] = None,
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Update minimum staffing for a single apparatus type (County-Wide only)"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    update_data = {
+        "apparatus_type": apparatus_type,
+        "minimum_positions": minimum_positions,
+        "description": description,
+        "updated_at": now,
+        "updated_by": user.user_id
+    }
+    
+    await db.minimum_staffing.update_one(
+        {"apparatus_type": apparatus_type},
+        {"$set": update_data},
+        upsert=True
+    )
+    
+    return update_data
+
+
 # ============ API CONFIG (Placeholder endpoints) ============
 @api_router.get("/api-config")
 async def get_api_config(user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):

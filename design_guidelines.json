@@ -1,0 +1,116 @@
+{
+  "identity": {
+    "name": "E1 - The Anti-AI Designer",
+    "mission": "Create a 'Night Watch' Command Center interface that balances high-stress utility with cinematic 'Control Room' aesthetics.",
+    "principles": [
+      "Fusion: Emergency Response Utility x Cyberpunk Control Room",
+      "Emotion: Urgency, Trust, Authority",
+      "Content: Data is the hero. Legibility is the superpower.",
+      "Contrast: High-contrast dark mode for night operations.",
+      "Negative Space: Dense data needs breathing room to be scannable."
+    ]
+  },
+  "typography": {
+    "fonts": {
+      "heading": "Chivo",
+      "body": "Manrope",
+      "mono": "JetBrains Mono"
+    },
+    "weights": {
+      "heading": "900",
+      "body": "400",
+      "bold": "700"
+    },
+    "usage": {
+      "h1": "text-4xl md:text-6xl font-black tracking-tighter uppercase font-heading",
+      "h2": "text-2xl md:text-4xl font-bold tracking-tight font-heading",
+      "h3": "text-xl font-bold tracking-tight font-heading text-muted-foreground",
+      "body": "text-base leading-relaxed font-body text-zinc-300",
+      "data": "font-mono text-sm tracking-wide uppercase text-zinc-400",
+      "label": "text-xs font-bold tracking-[0.2em] uppercase text-zinc-500 font-mono"
+    }
+  },
+  "colors": {
+    "palette": {
+      "background": "#09090b",
+      "surface": "#18181b",
+      "surface_highlight": "#27272a",
+      "border": "#27272a",
+      "primary": "#ef4444",
+      "primary_foreground": "#ffffff",
+      "secondary": "#eab308",
+      "accent": "#3b82f6",
+      "success": "#10b981",
+      "destructive": "#dc2626",
+      "text_main": "#fafafa",
+      "text_muted": "#a1a1aa"
+    },
+    "gradients": {
+      "alert": "linear-gradient(135deg, #ef4444 0%, #dc2626 100%)",
+      "surface_glow": "radial-gradient(circle at top, rgba(255,255,255,0.05) 0%, transparent 70%)"
+    },
+    "semantic": {
+      "status_staffed": "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
+      "status_unstaffed": "bg-rose-500/10 text-rose-500 border-rose-500/20",
+      "status_partial": "bg-amber-500/10 text-amber-500 border-amber-500/20"
+    }
+  },
+  "layout": {
+    "grid_system": "Bento Grid - Mode B (Control Room)",
+    "container": "max-w-[1600px] mx-auto p-4 md:p-8",
+    "spacing": {
+      "section_gap": "gap-8",
+      "component_gap": "gap-4",
+      "internal_padding": "p-6"
+    },
+    "radius": "rounded-sm"
+  },
+  "components": {
+    "cards": {
+      "style": "bg-zinc-900/50 border border-white/5 backdrop-blur-md shadow-none hover:border-white/10 transition-colors duration-300",
+      "header": "border-b border-white/5 pb-4 mb-4"
+    },
+    "buttons": {
+      "primary": "bg-red-600 hover:bg-red-700 text-white font-bold uppercase tracking-wider rounded-sm shadow-[0_0_15px_rgba(239,68,68,0.3)] hover:shadow-[0_0_25px_rgba(239,68,68,0.5)] transition-all",
+      "secondary": "bg-zinc-800 hover:bg-zinc-700 text-white font-medium border border-zinc-700 rounded-sm",
+      "ghost": "hover:bg-white/5 text-zinc-400 hover:text-white"
+    },
+    "inputs": {
+      "style": "bg-zinc-950 border-zinc-800 focus:border-red-500/50 focus:ring-red-500/20 rounded-sm font-mono text-sm"
+    },
+    "status_indicators": {
+      "live_dot": "w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_10px_#10b981]"
+    }
+  },
+  "visual_enhancers": {
+    "textures": "Use a subtle noise texture overlay (opacity 0.03) on the main background to reduce digital flatness.",
+    "borders": "Use 'Tracing Beam' effect for active cards or critical alerts.",
+    "shadows": "Avoid heavy drop shadows. Use inner glows and border highlights.",
+    "glassmorphism": "Use 'Technical Glass' - high blur (backdrop-blur-xl), low opacity bg (bg-black/40), sharp 1px border."
+  },
+  "image_urls": {
+    "hero_background": "https://images.pexels.com/photos/9739636/pexels-photo-9739636.jpeg",
+    "auth_background": "https://images.pexels.com/photos/17015726/pexels-photo-17015726.jpeg",
+    "city_context": "https://images.pexels.com/photos/7453725/pexels-photo-7453725.jpeg",
+    "placeholders": {
+      "user_avatar": "https://api.dicebear.com/7.x/avataaars/svg?seed=firefighter",
+      "map_placeholder": "https://images.mapbox.com/api/v4/mapbox.dark-v10/static/-76.6122,39.2904,12,0,0/800x600@2x?access_token=pk.eyJ1IjoiZXhhbXBsZSIsImEiOiJjbGZ5... (Use a static dark map image if API not available)"
+    }
+  },
+  "instructions_to_main_agent": [
+    "1. INSTALL FONTS: Add '@fontsource/chivo', '@fontsource/manrope', and '@fontsource/jetbrains-mono' to package.json immediately.",
+    "2. THEME SETUP: Force 'dark' class on the html element by default. Create a toggle, but optimize 90% for dark mode.",
+    "3. GRID RIGIDITY: Do not use masonry. Use strict rows and columns. This is a dashboard, not a Pinterest board.",
+    "4. DATA DENSITY: Don't be afraid of small text (12px/13px) for metadata if the contrast is high enough. Firefighters need to see A LOT of info at once.",
+    "5. ALERTS: When an alert is active, use the 'primary' color (Red) aggressively. Otherwise, keep the UI monochrome (Zinc/Slate).",
+    "6. SHADCN OVERRIDES: Remove the default 'radius-md' from shadcn components. Set radius to '0.25rem' (rounded-sm) or '0px' for a sharper, more technical look.",
+    "7. NAVIGATION: Use a sidebar for desktop, bottom nav for mobile. Keep it persistent.",
+    "8. USE SONNER: Replace all 'toast' calls with 'sonner' for better visuals."
+  ],
+  "universal_guidelines": [
+    "Avoid 'AI Slop': No generic gradients, no centered text layouts, no 'Inter' everywhere.",
+    "Micro-interactions: Every button press should feel tactile (scale-95).",
+    "Loading States: Use skeleton loaders that match the 'Control Room' grid structure.",
+    "Accessibility: Ensure Red/Green status indicators have accompanying text or icons for colorblind users."
+  ]
+}

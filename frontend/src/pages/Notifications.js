@@ -143,7 +143,7 @@ export default function Notifications() {
           <div className="control-card p-12 text-center">
             <Bell className="w-12 h-12 text-zinc-600 mx-auto mb-4" />
             <p className="text-zinc-400">No notifications</p>
-            <p className="text-zinc-500 text-sm mt-1">You'll see updates here when they arrive</p>
+            <p className="text-zinc-500 text-sm mt-1">You will see updates here when they arrive</p>
           </div>
         ) : (
           <div className="space-y-3">

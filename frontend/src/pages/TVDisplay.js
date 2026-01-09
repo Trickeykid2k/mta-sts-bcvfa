@@ -10,6 +10,18 @@ export default function TVDisplay() {
   const [currentTime, setCurrentTime] = useState(new Date());
 
   useEffect(() => {
+    const fetchStationData = async () => {
+      try {
+        const response = await fetch(`${API}/stations/${stationId}`);
+        if (response.ok) {
+          const data = await response.json();
+          setStationData(data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch station data:', error);
+      }
+    };
+
     fetchStationData();
     const dataInterval = setInterval(fetchStationData, 30000); // Refresh every 30 seconds
     const timeInterval = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -19,18 +31,6 @@ export default function TVDisplay() {
       clearInterval(timeInterval);
     };
   }, [stationId]);
-
-  const fetchStationData = async () => {
-    try {
-      const response = await fetch(`${API}/stations/${stationId}`);
-      if (response.ok) {
-        const data = await response.json();
-        setStationData(data);
-      }
-    } catch (error) {
-      console.error('Failed to fetch station data:', error);
-    }
-  };
 
   if (!stationData) {
     return (

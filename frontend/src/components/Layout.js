@@ -54,10 +54,12 @@ export default function Layout({ children }) {
     navItems.push({ path: '/admin', label: 'Admin', icon: Settings });
   }
 
-  const NavItem = ({ item, mobile = false }) => {
+  const renderNavItem = (item, mobile = false) => {
     const isActive = location.pathname === item.path;
+    const Icon = item.icon;
     return (
       <NavLink
+        key={item.path}
         to={item.path}
         onClick={() => mobile && setMobileMenuOpen(false)}
         className={`flex items-center gap-3 px-4 py-3 rounded-sm transition-all ${
@@ -66,7 +68,7 @@ export default function Layout({ children }) {
             : 'text-zinc-400 hover:text-white hover:bg-white/5'
         }`}
       >
-        <item.icon className="w-5 h-5" />
+        <Icon className="w-5 h-5" />
         <span className="font-medium">{item.label}</span>
       </NavLink>
     );
@@ -107,9 +109,7 @@ export default function Layout({ children }) {
 
           {/* Navigation */}
           <nav className="flex-1 px-3 py-4 space-y-1">
-            {navItems.map((item) => (
-              <NavItem key={item.path} item={item} />
-            ))}
+            {navItems.map((item) => renderNavItem(item, false))}
           </nav>
 
           {/* User Menu */}
@@ -193,9 +193,7 @@ export default function Layout({ children }) {
 
                   {/* Mobile Nav */}
                   <nav className="flex-1 p-3 space-y-1">
-                    {navItems.map((item) => (
-                      <NavItem key={item.path} item={item} mobile />
-                    ))}
+                    {navItems.map((item) => renderNavItem(item, true))}
                   </nav>
 
                   {/* Logout */}

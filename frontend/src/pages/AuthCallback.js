@@ -25,19 +25,19 @@ export default function AuthCallback() {
       }
 
       // Exchange session_id for session_token
-      const user = await login(sessionId);
+      const userData = await login(sessionId);
 
-      if (user) {
+      if (userData) {
         // Clear the hash from URL
         window.history.replaceState(null, '', window.location.pathname);
         
         // Navigate to appropriate page based on user state
-        if (!user.losap_number) {
-          navigate('/register', { replace: true, state: { user } });
-        } else if (!user.terms_accepted) {
-          navigate('/terms', { replace: true, state: { user } });
+        if (!userData.losap_number) {
+          navigate('/register', { replace: true, state: { user: userData } });
+        } else if (!userData.terms_accepted) {
+          navigate('/terms', { replace: true, state: { user: userData } });
         } else {
-          navigate('/dashboard', { replace: true, state: { user } });
+          navigate('/dashboard', { replace: true, state: { user: userData } });
         }
       } else {
         navigate('/login', { replace: true });
@@ -45,7 +45,7 @@ export default function AuthCallback() {
     };
 
     processAuth();
-  }, []);
+  }, [login, navigate]);
 
   return (
     <div className="min-h-screen bg-[#09090b] flex items-center justify-center">

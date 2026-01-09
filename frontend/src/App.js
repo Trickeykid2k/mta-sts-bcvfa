@@ -28,12 +28,11 @@ function ProtectedRoute({ children }) {
   const { user, loading, checkAuth } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [checked, setChecked] = useState(false);
+  const [checked, setChecked] = useState(location.state?.user ? true : false);
 
   useEffect(() => {
     // Skip if user data passed from AuthCallback
     if (location.state?.user) {
-      setChecked(true);
       return;
     }
 
@@ -46,7 +45,7 @@ function ProtectedRoute({ children }) {
     };
 
     verifyAuth();
-  }, []);
+  }, [checkAuth, navigate, location.state?.user]);
 
   if (loading || !checked) {
     return (

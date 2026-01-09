@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
 
@@ -13,91 +13,96 @@ export function WebSocketProvider({ children }) {
   const wsRef = useRef(null);
   const reconnectTimeoutRef = useRef(null);
   const pingIntervalRef = useRef(null);
-
-  const connect = useCallback(() => {
-    if (!user?.user_id || wsRef.current?.readyState === WebSocket.OPEN) return;
-
-    try {
-      wsRef.current = new WebSocket(`${WS_URL}/ws/${user.user_id}`);
-
-      wsRef.current.onopen = () => {
-        setConnected(true);
-        console.log('WebSocket connected');
-
-        // Start ping interval
-        pingIntervalRef.current = setInterval(() => {
-          if (wsRef.current?.readyState === WebSocket.OPEN) {
-            wsRef.current.send('ping');
-          }
-        }, 30000);
-      };
-
-      wsRef.current.onmessage = (event) => {
-        if (event.data === 'pong') return;
-
-        try {
-          const data = JSON.parse(event.data);
-          setLastMessage(data);
-
-          // Handle notifications
-          if (data.type === 'notification') {
-            toast(data.notification.title, {
-              description: data.notification.message,
-            });
-          }
-        } catch (e) {
-          console.error('Failed to parse WebSocket message:', e);
-        }
-      };
-
-      wsRef.current.onclose = () => {
-        setConnected(false);
-        console.log('WebSocket disconnected');
-
-        // Clear ping interval
-        if (pingIntervalRef.current) {
-          clearInterval(pingIntervalRef.current);
-        }
-
-        // Attempt reconnect after 5 seconds
-        reconnectTimeoutRef.current = setTimeout(() => {
-          connect();
-        }, 5000);
-      };
-
-      wsRef.current.onerror = (error) => {
-        console.error('WebSocket error:', error);
-      };
-    } catch (error) {
-      console.error('Failed to connect WebSocket:', error);
-    }
-  }, [user?.user_id]);
-
-  const disconnect = useCallback(() => {
-    if (reconnectTimeoutRef.current) {
-      clearTimeout(reconnectTimeoutRef.current);
-    }
-    if (pingIntervalRef.current) {
-      clearInterval(pingIntervalRef.current);
-    }
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
-    setConnected(false);
-  }, []);
+  const userIdRef = useRef(null);
 
   useEffect(() => {
+    userIdRef.current = user?.user_id;
+  }, [user?.user_id]);
+
+  useEffect(() => {
+    const connectWs = () => {
+      if (!userIdRef.current || wsRef.current?.readyState === WebSocket.OPEN) return;
+
+      try {
+        wsRef.current = new WebSocket(`${WS_URL}/ws/${userIdRef.current}`);
+
+        wsRef.current.onopen = () => {
+          setConnected(true);
+          console.log('WebSocket connected');
+
+          // Start ping interval
+          pingIntervalRef.current = setInterval(() => {
+            if (wsRef.current?.readyState === WebSocket.OPEN) {
+              wsRef.current.send('ping');
+            }
+          }, 30000);
+        };
+
+        wsRef.current.onmessage = (event) => {
+          if (event.data === 'pong') return;
+
+          try {
+            const data = JSON.parse(event.data);
+            setLastMessage(data);
+
+            // Handle notifications
+            if (data.type === 'notification') {
+              toast(data.notification.title, {
+                description: data.notification.message,
+              });
+            }
+          } catch (e) {
+            console.error('Failed to parse WebSocket message:', e);
+          }
+        };
+
+        wsRef.current.onclose = () => {
+          setConnected(false);
+          console.log('WebSocket disconnected');
+
+          // Clear ping interval
+          if (pingIntervalRef.current) {
+            clearInterval(pingIntervalRef.current);
+          }
+
+          // Attempt reconnect after 5 seconds
+          reconnectTimeoutRef.current = setTimeout(() => {
+            connectWs();
+          }, 5000);
+        };
+
+        wsRef.current.onerror = (error) => {
+          console.error('WebSocket error:', error);
+        };
+      } catch (error) {
+        console.error('Failed to connect WebSocket:', error);
+      }
+    };
+
+    const disconnectWs = () => {
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+      }
+      if (pingIntervalRef.current) {
+        clearInterval(pingIntervalRef.current);
+      }
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+      setConnected(false);
+    };
+
     if (user?.user_id) {
-      connect();
+      connectWs();
     } else {
-      disconnect();
+      disconnectWs();
     }
 
     return () => {
-      disconnect();
+      disconnectWs();
     };
-  }, [user?.user_id, connect, disconnect]);
+  }, [user?.user_id]);
 
   return (
     <WebSocketContext.Provider value={{ connected, lastMessage }}>

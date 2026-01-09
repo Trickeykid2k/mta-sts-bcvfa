@@ -7,11 +7,22 @@ import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
 import { 
   Truck, Users, Activity, Clock, ChevronRight, 
-  UserPlus, UserMinus, Filter, RefreshCw 
+  UserPlus, UserMinus, Filter, RefreshCw, ArrowLeftRight
 } from 'lucide-react';
+
+// Cross-staffed icon component - yellow background with two black opposing arrows
+const CrossStaffedIcon = ({ className = "" }) => (
+  <div 
+    className={`inline-flex items-center justify-center w-5 h-5 rounded-sm bg-yellow-400 ${className}`}
+    title="Cross-Staffed"
+  >
+    <ArrowLeftRight className="w-3 h-3 text-black" />
+  </div>
+);
 
 export default function Dashboard() {
   const navigate = useNavigate();

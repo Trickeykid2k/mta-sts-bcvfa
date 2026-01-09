@@ -17,7 +17,7 @@ import { toast } from 'sonner';
 import { 
   Building2, Truck, Users, Upload, FileSpreadsheet, Plus, 
   Settings, LayoutDashboard, GripVertical, Eye, EyeOff,
-  Download, AlertCircle, CheckCircle, Loader2
+  Download, AlertCircle, CheckCircle, Loader2, Gauge, Save
 } from 'lucide-react';
 
 export default function GlobalAdminPanel() {
@@ -34,6 +34,7 @@ export default function GlobalAdminPanel() {
   const [manualEntries, setManualEntries] = useState([]);
   const [importing, setImporting] = useState(false);
   const [importResults, setImportResults] = useState(null);
+  const [updateExisting, setUpdateExisting] = useState(true);
 
   // Dashboard config states
   const [dashboardConfigs, setDashboardConfigs] = useState([]);
@@ -41,14 +42,19 @@ export default function GlobalAdminPanel() {
   const [editingConfig, setEditingConfig] = useState(null);
   const [widgetTypes, setWidgetTypes] = useState([]);
 
+  // Minimum staffing states
+  const [minimumStaffing, setMinimumStaffing] = useState([]);
+  const [savingStaffing, setSavingStaffing] = useState(false);
+
   const fetchData = useCallback(async () => {
     try {
-      const [compRes, batRes, staRes, configsRes, widgetTypesRes] = await Promise.all([
+      const [compRes, batRes, staRes, configsRes, widgetTypesRes, staffingRes] = await Promise.all([
         fetch(`${API}/companies`, { credentials: 'include' }),
         fetch(`${API}/battalions`, { credentials: 'include' }),
         fetch(`${API}/stations`, { credentials: 'include' }),
         fetch(`${API}/dashboard-configs`, { credentials: 'include' }),
         fetch(`${API}/dashboard-widget-types`, { credentials: 'include' }),
+        fetch(`${API}/minimum-staffing`, { credentials: 'include' }),
       ]);
 
       if (compRes.ok) setCompanies(await compRes.json());
@@ -58,6 +64,8 @@ export default function GlobalAdminPanel() {
       if (widgetTypesRes.ok) {
         const data = await widgetTypesRes.json();
         setWidgetTypes(data.widget_types || []);
+      }
+      if (staffingRes.ok) setMinimumStaffing(await staffingRes.json());
       }
     } catch (error) {
       console.error('Failed to fetch data:', error);

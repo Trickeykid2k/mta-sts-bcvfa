@@ -11,6 +11,7 @@ import Registration from "@/pages/Registration";
 import TermsAcceptance from "@/pages/TermsAcceptance";
 import StationView from "@/pages/StationView";
 import AdminPanel from "@/pages/AdminPanel";
+import GlobalAdminPanel from "@/pages/GlobalAdminPanel";
 import PassOnLogs from "@/pages/PassOnLogs";
 import Notifications from "@/pages/Notifications";
 import TVDisplay from "@/pages/TVDisplay";

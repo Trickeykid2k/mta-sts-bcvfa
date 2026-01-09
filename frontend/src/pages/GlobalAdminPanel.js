@@ -131,7 +131,7 @@ export default function GlobalAdminPanel() {
     const emptyEntry = importType === 'stations' 
       ? { name: '', company_id: '', battalion_id: '', zone_id: '' }
       : importType === 'apparatus'
-      ? { name: '', apparatus_type: 'Engine', station_id: '', company_id: '', max_positions: '4' }
+      ? { apparatus_id: '', name: '', apparatus_type: 'Engine', station_id: '', company_id: '', max_positions: '4', status: 'off_duty' }
       : { email: '', name: '', losap_number: '', phone: '', admin_level: 'member', company_ids: '' };
     
     setManualEntries([...manualEntries, emptyEntry]);
@@ -173,7 +173,8 @@ export default function GlobalAdminPanel() {
           apparatus: manualEntries.map(e => ({
             ...e,
             max_positions: parseInt(e.max_positions) || 4
-          }))
+          })),
+          update_existing: updateExisting
         };
       } else {
         endpoint = `${API}/bulk/personnel`;

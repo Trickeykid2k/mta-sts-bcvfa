@@ -54,6 +54,11 @@ export default function Layout({ children }) {
     navItems.push({ path: '/admin', label: 'Admin', icon: Settings });
   }
 
+  // Add global admin link for county_wide only
+  if (user?.admin_level === 'county_wide') {
+    navItems.push({ path: '/global-admin', label: 'Global Admin', icon: Globe });
+  }
+
   const renderNavItem = (item, mobile = false) => {
     const isActive = location.pathname === item.path;
     const Icon = item.icon;

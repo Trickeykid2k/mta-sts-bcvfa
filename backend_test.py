@@ -295,7 +295,7 @@ def main():
                 },
                 'test_results': tester.test_results,
                 'timestamp': datetime.now().isoformat()
-            }, indent=2)
+            }, f, indent=2)
         
         return 0 if tester.tests_passed == tester.tests_run else 1
         

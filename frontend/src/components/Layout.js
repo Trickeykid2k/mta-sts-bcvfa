@@ -35,12 +35,12 @@ export default function Layout({ children }) {
   };
 
   const adminLevelDisplay = {
-    county_wide: 'County Admin',
-    district: 'District Admin',
-    station: 'Station Admin',
-    officer: 'Officer',
-    crew_leader: 'Crew Leader',
-    member: 'Member',
+    county_wide: { label: 'County Admin', color: 'text-red-400' },
+    district: { label: 'District Admin', color: 'text-orange-400' },
+    station: { label: 'Station Admin', color: 'text-amber-400' },
+    officer: { label: 'Officer', color: 'text-blue-400' },
+    crew_leader: { label: 'Crew Leader', color: 'text-emerald-400' },
+    member: { label: 'Member', color: 'text-zinc-400' },
   };
 
   const navItems = [

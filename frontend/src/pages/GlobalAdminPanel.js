@@ -57,13 +57,14 @@ export default function GlobalAdminPanel() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [compRes, batRes, staRes, configsRes, widgetTypesRes, staffingRes] = await Promise.all([
+      const [compRes, batRes, staRes, configsRes, widgetTypesRes, staffingRes, usersRes] = await Promise.all([
         fetch(`${API}/companies`, { credentials: 'include' }),
         fetch(`${API}/battalions`, { credentials: 'include' }),
         fetch(`${API}/stations`, { credentials: 'include' }),
         fetch(`${API}/dashboard-configs`, { credentials: 'include' }),
         fetch(`${API}/dashboard-widget-types`, { credentials: 'include' }),
         fetch(`${API}/minimum-staffing`, { credentials: 'include' }),
+        fetch(`${API}/users`, { credentials: 'include' }),
       ]);
 
       if (compRes.ok) setCompanies(await compRes.json());
@@ -75,6 +76,7 @@ export default function GlobalAdminPanel() {
         setWidgetTypes(data.widget_types || []);
       }
       if (staffingRes.ok) setMinimumStaffing(await staffingRes.json());
+      if (usersRes.ok) setAllUsers(await usersRes.json());
     } catch (error) {
       console.error('Failed to fetch data:', error);
     } finally {

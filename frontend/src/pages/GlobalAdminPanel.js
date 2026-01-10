@@ -346,6 +346,91 @@ export default function GlobalAdminPanel() {
     setEditingConfig({ ...editingConfig, widgets });
   };
 
+  // User search function
+  const handleUserSearch = async () => {
+    if (!userSearch.trim()) {
+      setSearchResults([]);
+      return;
+    }
+    
+    setSearching(true);
+    try {
+      const response = await fetch(`${API}/users/search?q=${encodeURIComponent(userSearch)}`, {
+        credentials: 'include'
+      });
+      
+      if (response.ok) {
+        const users = await response.json();
+        setSearchResults(users);
+      } else {
+        toast.error('Search failed');
+      }
+    } catch (error) {
+      console.error('Search error:', error);
+      toast.error('Failed to search users');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  // Update user admin level
+  const updateUserAdminLevel = async (userId, newLevel) => {
+    setUpdatingUser(true);
+    try {
+      const response = await fetch(`${API}/users/${userId}/admin-level?level=${newLevel}`, {
+        method: 'PUT',
+        credentials: 'include'
+      });
+      
+      if (response.ok) {
+        toast.success('Admin level updated');
+        // Update local state
+        setAllUsers(prev => prev.map(u => 
+          u.user_id === userId ? { ...u, admin_level: newLevel } : u
+        ));
+        setSearchResults(prev => prev.map(u => 
+          u.user_id === userId ? { ...u, admin_level: newLevel } : u
+        ));
+        if (selectedUser?.user_id === userId) {
+          setSelectedUser({ ...selectedUser, admin_level: newLevel });
+        }
+      } else {
+        const error = await response.json();
+        toast.error(error.detail || 'Failed to update admin level');
+      }
+    } catch (error) {
+      console.error('Update error:', error);
+      toast.error('Failed to update admin level');
+    } finally {
+      setUpdatingUser(false);
+    }
+  };
+
+  // Admin level display helper
+  const getAdminLevelBadge = (level) => {
+    const colors = {
+      county_wide: 'bg-red-500/20 text-red-400 border-red-500/30',
+      district: 'bg-orange-500/20 text-orange-400 border-orange-500/30',
+      station: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
+      officer: 'bg-blue-500/20 text-blue-400 border-blue-500/30',
+      crew_leader: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
+      member: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30',
+    };
+    const labels = {
+      county_wide: 'County-Wide',
+      district: 'District',
+      station: 'Station',
+      officer: 'Officer',
+      crew_leader: 'Crew Leader',
+      member: 'Member',
+    };
+    return (
+      <Badge className={`${colors[level] || colors.member} text-xs border`}>
+        {labels[level] || level}
+      </Badge>
+    );
+  };
+
   const adminLevels = [
     { value: 'member', label: 'Member' },
     { value: 'crew_leader', label: 'Crew Leader' },

@@ -38,7 +38,8 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 
 ### Admin Features ✅
 - [x] County-Wide: Company/Battalion/Zone/Station/Apparatus CRUD
-- [x] County-Wide: User admin level management
+- [x] County-Wide: User admin level management (NEW - User Management Tab)
+- [x] County-Wide: User search by name, email, or LOSAP number (NEW)
 - [x] County-Wide: User suspension/reactivation
 - [x] District+: User access control
 - [x] Station+: Apparatus management
@@ -49,6 +50,8 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 - [x] Real-time staffing level updates
 - [x] Status indicators (On Duty, Off Duty, Out of Service)
 - [x] Filter by Battalion/Company
+- [x] Cross-staffing feature (max 2 apparatus per member) (NEW)
+- [x] Cross-staffed icon indicator on dashboard (NEW)
 
 ### Communication Features ✅
 - [x] Pass-on logs (All, EMS, Fire, Battalion)
@@ -59,6 +62,7 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 - [x] TV Display mode for stations
 - [x] Responsive design (Desktop/Tablet/Mobile)
 - [x] Emergency services themed dark UI
+- [x] Admin level displayed under user name with color coding (NEW)
 
 ### User Features ✅
 - [x] Profile management
@@ -71,11 +75,13 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 - ✅ Basic staffing dashboard
 - ✅ Apparatus join/leave
 - ✅ Admin panel for data management
+- ✅ User Management with admin level assignment
 
 ## P1 - Important (Partially Complete)
 - ✅ Pass-on logs
 - ✅ Notifications
 - ✅ Global Admin Panel with CSV import and Dashboard Config
+- ✅ User Management tab in Global Admin Panel
 - ⬜ Paging feature (Page all members by station/battalion)
 - ⬜ 2-hour timer follow-ups for crew leaders
 - ⬜ Membership approval workflow
@@ -102,6 +108,8 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 - `GET/POST /api/pass-on-logs` - Pass-on log management
 - `GET/POST /api/notifications` - Notification management
 - `GET/PUT /api/users` - User management
+- `GET /api/users/search` - Search users by name/email/LOSAP (NEW)
+- `PUT /api/users/{user_id}/admin-level` - Update user admin level
 - `GET /api/credentials/config` - Credential configuration
 - `GET /api/terms` - Terms and conditions
 - `POST /api/bulk/stations` - Bulk import stations (County-Wide)
@@ -110,6 +118,7 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 - `GET/PUT /api/dashboard-config/{admin_level}` - Dashboard configuration
 - `GET /api/dashboard-configs` - All dashboard configurations
 - `GET /api/dashboard-widget-types` - Available widget types
+- `GET/PUT /api/minimum-staffing` - Minimum staffing configuration
 
 ## Database Collections
 - `users` - User accounts with credentials
@@ -125,6 +134,17 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 - `credential_config` - Credential options configuration
 - `terms` - Terms and conditions document
 - `api_configs` - External API configurations (placeholder)
+- `minimum_staffing` - Minimum staffing requirements by apparatus type
+
+## Admin Access Levels
+| Level | Color | Permissions |
+|-------|-------|-------------|
+| County-Wide | Red | Full system access, manage all companies, users, and settings |
+| District | Orange | Manage battalion operations, receive incident notifications |
+| Station | Amber | Manage station apparatus and TV displays |
+| Officer | Blue | Manage apparatus crews and assignments |
+| Crew Leader | Emerald | Receive staffing notifications, manage crew status |
+| Member | Gray | Join/leave crews, update availability |
 
 ## Next Action Items
 1. Implement paging feature for mass notifications
@@ -132,3 +152,10 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 3. Complete membership approval workflow with popup notifications
 4. Add incident duration tracking for District admins
 5. Implement station-to-station communication
+6. Dynamic dashboard widget rendering based on admin configuration
+
+## Changelog
+- **Jan 10, 2025**: Added User Management tab to Global Admin Panel with search and admin level assignment
+- **Jan 10, 2025**: Added cross-staffing feature (max 2 apparatus per member) with visual indicator
+- **Jan 10, 2025**: Added color-coded admin level display under user names in sidebar
+- **Jan 10, 2025**: Reset admin access - only webmaster@bcvfa.org has County-Wide access

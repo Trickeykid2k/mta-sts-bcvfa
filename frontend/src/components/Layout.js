@@ -200,9 +200,9 @@ export default function Layout({ children }) {
                       </div>
                       <div>
                         <p className="font-medium text-white">{user?.name}</p>
-                        <Badge className="bg-zinc-800 text-zinc-400 text-xs mt-1">
-                          {adminLevelDisplay[user?.admin_level]}
-                        </Badge>
+                        <p className={`text-xs font-medium mt-1 ${adminLevelDisplay[user?.admin_level]?.color || 'text-zinc-400'}`}>
+                          {adminLevelDisplay[user?.admin_level]?.label || user?.admin_level}
+                        </p>
                       </div>
                     </div>
                   </div>

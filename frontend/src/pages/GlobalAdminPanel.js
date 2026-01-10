@@ -469,6 +469,10 @@ export default function GlobalAdminPanel() {
               <Gauge className="w-4 h-4 mr-2" />
               Min Staffing
             </TabsTrigger>
+            <TabsTrigger value="users" className="data-[state=active]:bg-red-600" data-testid="user-management-tab">
+              <UserCog className="w-4 h-4 mr-2" />
+              User Management
+            </TabsTrigger>
           </TabsList>
 
           {/* Data Import Tab */}

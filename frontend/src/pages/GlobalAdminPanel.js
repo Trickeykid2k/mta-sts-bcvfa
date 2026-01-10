@@ -47,6 +47,14 @@ export default function GlobalAdminPanel() {
   const [minimumStaffing, setMinimumStaffing] = useState([]);
   const [savingStaffing, setSavingStaffing] = useState(false);
 
+  // User management states
+  const [userSearch, setUserSearch] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [allUsers, setAllUsers] = useState([]);
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [updatingUser, setUpdatingUser] = useState(false);
+
   const fetchData = useCallback(async () => {
     try {
       const [compRes, batRes, staRes, configsRes, widgetTypesRes, staffingRes] = await Promise.all([

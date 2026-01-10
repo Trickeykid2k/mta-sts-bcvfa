@@ -6,7 +6,7 @@ import json
 from datetime import datetime
 
 class BCVFAAPITester:
-    def __init__(self, base_url="https://bcfire-status.preview.emergentagent.com"):
+    def __init__(self, base_url="https://bcvfa-staff.preview.emergentagent.com"):
         self.base_url = base_url
         self.session_token = None
         self.user_id = None

@@ -1045,6 +1045,189 @@ export default function GlobalAdminPanel() {
               </div>
             </div>
           </TabsContent>
+
+          {/* User Management Tab */}
+          <TabsContent value="users" className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Search Panel */}
+              <div className="control-card p-6">
+                <h3 className="text-lg font-heading font-bold text-white mb-4 flex items-center gap-2">
+                  <Search className="w-5 h-5 text-blue-500" />
+                  Search Members
+                </h3>
+                
+                <div className="flex gap-2 mb-4">
+                  <Input
+                    placeholder="Search by name, email, or LOSAP..."
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleUserSearch()}
+                    className="bg-zinc-950 border-zinc-800"
+                    data-testid="user-search-input"
+                  />
+                  <Button
+                    onClick={handleUserSearch}
+                    disabled={searching}
+                    className="bg-blue-600 hover:bg-blue-700"
+                    data-testid="user-search-btn"
+                  >
+                    {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                  </Button>
+                </div>
+
+                {/* Search Results */}
+                <ScrollArea className="h-[400px]">
+                  <div className="space-y-2">
+                    {searchResults.length > 0 ? (
+                      searchResults.map((u) => (
+                        <button
+                          key={u.user_id}
+                          onClick={() => setSelectedUser(u)}
+                          className={`w-full text-left p-3 rounded-sm transition-all ${
+                            selectedUser?.user_id === u.user_id
+                              ? 'bg-blue-500/20 border border-blue-500/40'
+                              : 'bg-zinc-900/50 border border-white/5 hover:bg-zinc-900'
+                          }`}
+                          data-testid={`user-result-${u.user_id}`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className="text-white font-medium">{u.name}</p>
+                              <p className="text-zinc-500 text-xs">{u.email}</p>
+                              {u.losap_number && (
+                                <p className="text-zinc-600 text-xs font-mono">LOSAP: {u.losap_number}</p>
+                              )}
+                            </div>
+                            {getAdminLevelBadge(u.admin_level)}
+                          </div>
+                        </button>
+                      ))
+                    ) : userSearch && !searching ? (
+                      <p className="text-zinc-500 text-sm text-center py-4">No results found</p>
+                    ) : (
+                      <p className="text-zinc-500 text-sm text-center py-4">Search for members to manage their access levels</p>
+                    )}
+                  </div>
+                </ScrollArea>
+              </div>
+
+              {/* User Details & Admin Level Assignment */}
+              <div className="lg:col-span-2 space-y-4">
+                {selectedUser ? (
+                  <div className="control-card p-6">
+                    <div className="flex items-start justify-between mb-6">
+                      <div>
+                        <h3 className="text-xl font-heading font-bold text-white">{selectedUser.name}</h3>
+                        <p className="text-zinc-400">{selectedUser.email}</p>
+                        {selectedUser.losap_number && (
+                          <p className="text-zinc-500 text-sm font-mono mt-1">LOSAP: {selectedUser.losap_number}</p>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <p className="text-label mb-1">Current Level</p>
+                        {getAdminLevelBadge(selectedUser.admin_level)}
+                      </div>
+                    </div>
+
+                    {/* Admin Level Assignment */}
+                    <div className="border-t border-white/5 pt-6">
+                      <h4 className="text-white font-medium mb-4 flex items-center gap-2">
+                        <Shield className="w-4 h-4 text-amber-500" />
+                        Assign Administrative Level
+                      </h4>
+                      
+                      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                        {adminLevels.map((level) => (
+                          <button
+                            key={level.value}
+                            onClick={() => updateUserAdminLevel(selectedUser.user_id, level.value)}
+                            disabled={updatingUser || selectedUser.admin_level === level.value}
+                            className={`p-4 rounded-sm border transition-all text-left ${
+                              selectedUser.admin_level === level.value
+                                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
+                                : 'bg-zinc-900/50 border-white/5 hover:border-white/20 text-zinc-300 hover:text-white'
+                            } ${updatingUser ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            data-testid={`assign-level-${level.value}`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-medium">{level.label}</span>
+                              {selectedUser.admin_level === level.value && (
+                                <CheckCircle className="w-4 h-4" />
+                              )}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Level Descriptions */}
+                      <div className="mt-6 p-4 bg-zinc-900/50 rounded-sm border border-white/5">
+                        <h5 className="text-zinc-400 text-sm font-medium mb-3">Access Level Descriptions</h5>
+                        <div className="space-y-2 text-sm">
+                          <p><span className="text-red-400 font-medium">County-Wide:</span> <span className="text-zinc-500">Full system access, manage all companies, users, and settings</span></p>
+                          <p><span className="text-orange-400 font-medium">District:</span> <span className="text-zinc-500">Manage battalion operations, receive incident notifications</span></p>
+                          <p><span className="text-amber-400 font-medium">Station:</span> <span className="text-zinc-500">Manage station apparatus and TV displays</span></p>
+                          <p><span className="text-blue-400 font-medium">Officer:</span> <span className="text-zinc-500">Manage apparatus crews and assignments</span></p>
+                          <p><span className="text-emerald-400 font-medium">Crew Leader:</span> <span className="text-zinc-500">Receive staffing notifications, manage crew status</span></p>
+                          <p><span className="text-zinc-400 font-medium">Member:</span> <span className="text-zinc-500">Join/leave crews, update availability</span></p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="control-card p-12 text-center">
+                    <UserCog className="w-12 h-12 text-zinc-600 mx-auto mb-4" />
+                    <p className="text-zinc-400">Select a member to view details and manage their access level</p>
+                  </div>
+                )}
+
+                {/* All Users List */}
+                <div className="control-card p-6">
+                  <h3 className="text-lg font-heading font-bold text-white mb-4 flex items-center justify-between">
+                    <span className="flex items-center gap-2">
+                      <Users className="w-5 h-5 text-emerald-500" />
+                      All Members ({allUsers.length})
+                    </span>
+                  </h3>
+                  
+                  <ScrollArea className="h-[300px]">
+                    <div className="space-y-2">
+                      {allUsers.map((u) => (
+                        <div
+                          key={u.user_id}
+                          className="flex items-center justify-between p-3 bg-zinc-900/50 rounded-sm border border-white/5"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center overflow-hidden">
+                              {u.picture ? (
+                                <img src={u.picture} alt="" className="w-full h-full object-cover" />
+                              ) : (
+                                <Users className="w-4 h-4 text-zinc-500" />
+                              )}
+                            </div>
+                            <div>
+                              <p className="text-white text-sm font-medium">{u.name}</p>
+                              <p className="text-zinc-500 text-xs">{u.email}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {getAdminLevelBadge(u.admin_level)}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setSelectedUser(u)}
+                              className="text-zinc-400 hover:text-white"
+                            >
+                              <ChevronRight className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                </div>
+              </div>
+            </div>
+          </TabsContent>
         </Tabs>
       </div>
     </Layout>

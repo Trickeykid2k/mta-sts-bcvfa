@@ -905,16 +905,40 @@ async def create_pass_on_log(data: PassOnLogCreate, user: UserBase = Depends(req
 async def get_users(
     company_id: Optional[str] = None,
     admin_level: Optional[AdminLevel] = None,
+    search: Optional[str] = None,
     user: UserBase = Depends(require_admin_level(AdminLevel.STATION))
 ):
-    """Get users with filters"""
+    """Get users with filters and search"""
     query = {}
     if company_id:
         query["company_ids"] = company_id
     if admin_level:
         query["admin_level"] = admin_level.value
+    if search:
+        # Search by name, email, or LOSAP number (case-insensitive)
+        query["$or"] = [
+            {"name": {"$regex": search, "$options": "i"}},
+            {"email": {"$regex": search, "$options": "i"}},
+            {"losap_number": {"$regex": search, "$options": "i"}}
+        ]
     
     users = await db.users.find(query, {"_id": 0}).to_list(1000)
+    return users
+
+@api_router.get("/users/search")
+async def search_users(
+    q: str = Query(..., min_length=1, description="Search query for name, email, or LOSAP"),
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Search users by name, email, or LOSAP number (County-Wide only)"""
+    query = {
+        "$or": [
+            {"name": {"$regex": q, "$options": "i"}},
+            {"email": {"$regex": q, "$options": "i"}},
+            {"losap_number": {"$regex": q, "$options": "i"}}
+        ]
+    }
+    users = await db.users.find(query, {"_id": 0}).to_list(100)
     return users
 
 @api_router.put("/users/{user_id}/admin-level")

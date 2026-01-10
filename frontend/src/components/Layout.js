@@ -131,7 +131,9 @@ export default function Layout({ children }) {
                   </div>
                   <div className="flex-1 text-left">
                     <p className="text-sm font-medium text-white truncate">{user?.name}</p>
-                    <p className="text-xs text-zinc-500">{adminLevelDisplay[user?.admin_level]}</p>
+                    <p className={`text-xs font-medium ${adminLevelDisplay[user?.admin_level]?.color || 'text-zinc-500'}`}>
+                      {adminLevelDisplay[user?.admin_level]?.label || user?.admin_level}
+                    </p>
                   </div>
                   <ChevronDown className="w-4 h-4 text-zinc-500" />
                 </button>

@@ -17,7 +17,8 @@ import { toast } from 'sonner';
 import { 
   Building2, Truck, Users, Upload, FileSpreadsheet, Plus, 
   Settings, LayoutDashboard, GripVertical, Eye, EyeOff,
-  Download, AlertCircle, CheckCircle, Loader2, Gauge, Save
+  Download, AlertCircle, CheckCircle, Loader2, Gauge, Save,
+  Search, UserCog, Shield, ChevronRight
 } from 'lucide-react';
 
 export default function GlobalAdminPanel() {

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useCallback } from 'react';
 import { API } from '@/App';
 
 const AuthContext = createContext(null);
@@ -29,13 +29,21 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const login = useCallback(async (sessionId) => {
+  // Login with user data and session token (for new LOSAP-based login)
+  const login = useCallback(async (userData, sessionToken) => {
+    if (userData && sessionToken) {
+      // Direct login with user data
+      setUser(userData);
+      return userData;
+    }
+    
+    // Legacy: Login with session_id from Google OAuth
     try {
       const response = await fetch(`${API}/auth/session`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ session_id: sessionId }),
+        body: JSON.stringify({ session_id: userData }), // userData is session_id in this case
       });
 
       if (response.ok) {

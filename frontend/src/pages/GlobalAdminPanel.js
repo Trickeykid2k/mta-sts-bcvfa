@@ -603,8 +603,6 @@ export default function GlobalAdminPanel() {
     { value: 'county_wide', label: 'County-Wide' },
   ];
 
-  const apparatusTypes = ['Engine', 'Truck', 'Squad', 'Ambulance', 'Rescue', 'Tanker', 'Brush', 'Boat', 'Command'];
-
   return (
     <Layout>
       <div className="space-y-6" data-testid="global-admin-panel">
@@ -614,15 +612,23 @@ export default function GlobalAdminPanel() {
             Global Administration
           </h1>
           <p className="text-zinc-400 text-sm mt-1">
-            Manage data imports and dashboard configurations
+            Manage data imports, configurations, members, and apparatus types
           </p>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="bg-zinc-900 border border-zinc-800">
+          <TabsList className="bg-zinc-900 border border-zinc-800 flex-wrap">
             <TabsTrigger value="import" className="data-[state=active]:bg-red-600">
               <Upload className="w-4 h-4 mr-2" />
               Data Import
+            </TabsTrigger>
+            <TabsTrigger value="apparatus-types" className="data-[state=active]:bg-red-600" data-testid="apparatus-types-tab">
+              <Truck className="w-4 h-4 mr-2" />
+              Apparatus Types
+            </TabsTrigger>
+            <TabsTrigger value="members" className="data-[state=active]:bg-red-600" data-testid="members-tab">
+              <UserPlus className="w-4 h-4 mr-2" />
+              Members
             </TabsTrigger>
             <TabsTrigger value="dashboards" className="data-[state=active]:bg-red-600">
               <LayoutDashboard className="w-4 h-4 mr-2" />

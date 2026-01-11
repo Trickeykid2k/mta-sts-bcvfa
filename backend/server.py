@@ -534,6 +534,279 @@ async def accept_terms(data: TermsAcceptance, user: UserBase = Depends(get_curre
     return updated_user
 
 
+# ============ NEW AUTH ROUTES (LOSAP/Password Based) ============
+class LoginRequest(BaseModel):
+    username: str  # LOSAP number for members, email for admins
+    password: str
+
+class SignupRequest(BaseModel):
+    name: str
+    email: EmailStr
+    losap_number: str
+    phone: str
+    password: str
+    company_ids: List[str]
+
+class PasswordResetRequest(BaseModel):
+    losap_number: str
+
+class PasswordResetConfirm(BaseModel):
+    token: str
+    new_password: str
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+@api_router.post("/auth/login")
+async def login(data: LoginRequest, response: Response):
+    """Login with LOSAP number (members) or email (admins)"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Try to find user by LOSAP number first (for members)
+    user = await db.users.find_one({"losap_number": data.username}, {"_id": 0})
+    
+    # If not found, try by email (for admins)
+    if not user:
+        user = await db.users.find_one({"email": {"$regex": f"^{data.username}$", "$options": "i"}}, {"_id": 0})
+    
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    
+    # Check if user is suspended
+    if user.get("is_suspended"):
+        raise HTTPException(status_code=403, detail="Account suspended. Contact administrator.")
+    
+    # Verify password
+    stored_hash = user.get("password_hash")
+    if not stored_hash:
+        raise HTTPException(status_code=401, detail="Password not set. Please use password recovery.")
+    
+    if not verify_password(data.password, stored_hash):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    
+    # Create session
+    session_token = f"sess_{uuid.uuid4().hex}"
+    expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
+    
+    await db.user_sessions.insert_one({
+        "user_id": user["user_id"],
+        "session_token": session_token,
+        "expires_at": expires_at,
+        "created_at": now
+    })
+    
+    # Set cookie
+    response.set_cookie(
+        key="session_token",
+        value=session_token,
+        httponly=True,
+        secure=True,
+        samesite="none",
+        path="/",
+        max_age=7 * 24 * 60 * 60
+    )
+    
+    # Remove sensitive data
+    user.pop("password_hash", None)
+    
+    return {"user": user, "session_token": session_token}
+
+@api_router.post("/auth/signup")
+async def signup(data: SignupRequest):
+    """Sign up as a new member"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Check for duplicates
+    duplicate_checks = []
+    
+    # Check email
+    existing_email = await db.users.find_one({"email": {"$regex": f"^{data.email}$", "$options": "i"}})
+    if existing_email:
+        duplicate_checks.append("email")
+    
+    # Check LOSAP number
+    existing_losap = await db.users.find_one({"losap_number": data.losap_number})
+    if existing_losap:
+        duplicate_checks.append("LOSAP number")
+    
+    # Check phone
+    existing_phone = await db.users.find_one({"phone": data.phone})
+    if existing_phone:
+        duplicate_checks.append("phone number")
+    
+    if duplicate_checks:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Duplicate exists for: {', '.join(duplicate_checks)}. If this is an error, contact the system administrator."
+        )
+    
+    # Create user
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    password_hash = hash_password(data.password)
+    
+    new_user = {
+        "user_id": user_id,
+        "email": data.email,
+        "name": data.name,
+        "losap_number": data.losap_number,
+        "phone": data.phone,
+        "password_hash": password_hash,
+        "admin_level": AdminLevel.MEMBER.value,
+        "company_ids": data.company_ids,
+        "notification_battalions": [],
+        "credentials": {"ems": [], "fire": [], "specialty": [], "driver": [], "officer": []},
+        "devices": [],
+        "terms_accepted": False,
+        "is_suspended": False,
+        "available_from_home": False,
+        "created_at": now
+    }
+    
+    await db.users.insert_one(new_user)
+    
+    # Return user without password hash
+    new_user.pop("password_hash", None)
+    return {"message": "Account created successfully", "user": new_user}
+
+@api_router.post("/auth/request-password-reset")
+async def request_password_reset(data: PasswordResetRequest, request: Request):
+    """Request password reset via LOSAP number"""
+    user = await db.users.find_one({"losap_number": data.losap_number}, {"_id": 0})
+    
+    if not user:
+        # Don't reveal if user exists
+        return {"message": "If an account exists with this LOSAP number, a password reset email has been sent."}
+    
+    # Generate reset token
+    reset_token = generate_reset_token()
+    expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    
+    await db.password_resets.insert_one({
+        "user_id": user["user_id"],
+        "token": reset_token,
+        "expires_at": expires_at,
+        "used": False,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    
+    # Get frontend URL for reset link
+    frontend_url = os.environ.get("FRONTEND_URL", request.headers.get("origin", "https://bcvfa-staff.preview.emergentagent.com"))
+    reset_link = f"{frontend_url}/reset-password?token={reset_token}"
+    
+    # Send email (MOCKED)
+    await email_service.send_password_reset(user["email"], user["name"], reset_link)
+    
+    return {"message": "If an account exists with this LOSAP number, a password reset email has been sent."}
+
+@api_router.post("/auth/reset-password")
+async def reset_password(data: PasswordResetConfirm):
+    """Reset password using token"""
+    # Find valid reset token
+    reset_record = await db.password_resets.find_one({
+        "token": data.token,
+        "used": False
+    })
+    
+    if not reset_record:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    
+    # Check expiration
+    expires_at = datetime.fromisoformat(reset_record["expires_at"])
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Reset token has expired")
+    
+    # Update password
+    new_hash = hash_password(data.new_password)
+    await db.users.update_one(
+        {"user_id": reset_record["user_id"]},
+        {"$set": {"password_hash": new_hash, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    # Mark token as used
+    await db.password_resets.update_one(
+        {"token": data.token},
+        {"$set": {"used": True}}
+    )
+    
+    # Invalidate all existing sessions
+    await db.user_sessions.delete_many({"user_id": reset_record["user_id"]})
+    
+    return {"message": "Password reset successfully. Please login with your new password."}
+
+@api_router.post("/auth/change-password")
+async def change_password(data: ChangePasswordRequest, user: UserBase = Depends(get_current_user)):
+    """Change password for logged-in user"""
+    # Get user with password hash
+    user_doc = await db.users.find_one({"user_id": user.user_id})
+    
+    # Verify current password
+    if not verify_password(data.current_password, user_doc.get("password_hash", "")):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    
+    # Update password
+    new_hash = hash_password(data.new_password)
+    await db.users.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"password_hash": new_hash, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return {"message": "Password changed successfully"}
+
+@api_router.post("/auth/select-session-station")
+async def select_session_station(station_id: str = Query(...), user: UserBase = Depends(get_current_user)):
+    """Select station for current session - members only see their affiliated stations"""
+    # Check if user is affiliated with this station
+    station = await db.stations.find_one({"station_id": station_id}, {"_id": 0})
+    if not station:
+        raise HTTPException(status_code=404, detail="Station not found")
+    
+    # Members can only select stations they're affiliated with
+    if user.admin_level == AdminLevel.MEMBER:
+        if station.get("company_id") not in user.company_ids:
+            raise HTTPException(status_code=403, detail="You can only select stations you are affiliated with")
+    
+    # If changing stations, remove from current crews
+    if user.current_session_station_id and user.current_session_station_id != station_id:
+        await db.apparatus.update_many(
+            {"current_crew": user.user_id},
+            {"$pull": {"current_crew": user.user_id}}
+        )
+    
+    # Update session station
+    await db.users.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"current_session_station_id": station_id, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    updated_user = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})
+    updated_user.pop("password_hash", None)
+    return updated_user
+
+@api_router.put("/auth/notification-preferences")
+async def update_notification_preferences(battalion_ids: List[str], user: UserBase = Depends(get_current_user)):
+    """Update battalion notification preferences"""
+    await db.users.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"notification_battalions": battalion_ids, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    updated_user = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})
+    updated_user.pop("password_hash", None)
+    return updated_user
+
+@api_router.get("/admin/email-logs")
+async def get_email_logs(
+    limit: int = Query(default=50, le=200),
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Get mocked email logs (County-Wide only)"""
+    logs = await db.email_logs.find({}, {"_id": 0}).sort("created_at", -1).to_list(limit)
+    return logs
+
+
 # ============ COMPANY ROUTES ============
 @api_router.get("/companies", response_model=List[Company])
 async def get_companies(user: UserBase = Depends(get_current_user)):

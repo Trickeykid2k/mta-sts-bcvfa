@@ -243,10 +243,10 @@ export default function Dashboard() {
               onValueChange={(value) => setFilters({ ...filters, company_id: value === 'all' ? '' : value })}
             >
               <SelectTrigger className="w-[200px] bg-zinc-950 border-zinc-800" data-testid="company-filter">
-                <SelectValue placeholder="All Companies" />
+                <SelectValue placeholder="All Station Numbers" />
               </SelectTrigger>
               <SelectContent className="bg-zinc-900 border-zinc-800">
-                <SelectItem value="all">All Companies</SelectItem>
+                <SelectItem value="all">All Station Numbers</SelectItem>
                 {companies.map((comp) => (
                   <SelectItem key={comp.company_id} value={comp.company_id}>
                     {comp.name}

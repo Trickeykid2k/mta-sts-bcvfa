@@ -72,31 +72,31 @@ export default function AdminPanel() {
         body: JSON.stringify(newCompany),
       });
       if (response.ok) {
-        toast.success('Company created');
+        toast.success('Station number created');
         setNewCompany({ name: '', battalion_id: '', zone_id: '' });
         fetchAllData();
       } else {
         const error = await response.json();
-        toast.error(error.detail || 'Failed to create company');
+        toast.error(error.detail || 'Failed to create station number');
       }
     } catch (error) {
-      toast.error('Failed to create company');
+      toast.error('Failed to create station number');
     }
   };
 
   const deleteCompany = async (companyId) => {
-    if (!confirm('Delete this company?')) return;
+    if (!confirm('Delete this station number?')) return;
     try {
       const response = await fetch(`${API}/companies/${companyId}`, {
         method: 'DELETE',
         credentials: 'include',
       });
       if (response.ok) {
-        toast.success('Company deleted');
+        toast.success('Station number deleted');
         fetchAllData();
       }
     } catch (error) {
-      toast.error('Failed to delete company');
+      toast.error('Failed to delete station number');
     }
   };
 

@@ -47,7 +47,7 @@ def verify_password(password: str, stored_hash: str) -> bool:
     try:
         salt, hashed = stored_hash.split(":")
         return hashlib.sha256((password + salt).encode()).hexdigest() == hashed
-    except:
+    except (ValueError, AttributeError):
         return False
 
 def generate_reset_token() -> str:

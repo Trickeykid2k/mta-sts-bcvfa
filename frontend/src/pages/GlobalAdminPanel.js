@@ -663,6 +663,19 @@ export default function GlobalAdminPanel() {
                               </SelectContent>
                             </Select>
                             <Select
+                              value={entry.company_id}
+                              onValueChange={(value) => updateEntry(index, 'company_id', value)}
+                            >
+                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
+                                <SelectValue placeholder="Station Number *" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-zinc-900 border-zinc-800">
+                                {companies.map(c => (
+                                  <SelectItem key={c.company_id} value={c.company_id}>{c.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Select
                               value={entry.station_id}
                               onValueChange={(value) => updateEntry(index, 'station_id', value)}
                             >
@@ -672,19 +685,6 @@ export default function GlobalAdminPanel() {
                               <SelectContent className="bg-zinc-900 border-zinc-800">
                                 {stations.map(s => (
                                   <SelectItem key={s.station_id} value={s.station_id}>{s.name}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <Select
-                              value={entry.company_id}
-                              onValueChange={(value) => updateEntry(index, 'company_id', value)}
-                            >
-                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
-                                <SelectValue placeholder="Company *" />
-                              </SelectTrigger>
-                              <SelectContent className="bg-zinc-900 border-zinc-800">
-                                {companies.map(c => (
-                                  <SelectItem key={c.company_id} value={c.company_id}>{c.name}</SelectItem>
                                 ))}
                               </SelectContent>
                             </Select>

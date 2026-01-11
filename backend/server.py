@@ -944,15 +944,57 @@ async def search_users(
 @api_router.put("/users/{user_id}/admin-level")
 async def update_user_admin_level(user_id: str, level: AdminLevel, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
     """Update user's admin level (County-Wide only)"""
-    result = await db.users.update_one(
-        {"user_id": user_id},
-        {"$set": {"admin_level": level.value, "updated_at": datetime.now(timezone.utc).isoformat()}}
-    )
-    if result.matched_count == 0:
+    # Get current user data for audit log
+    target_user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not target_user:
         raise HTTPException(status_code=404, detail="User not found")
+    
+    previous_level = target_user.get("admin_level", "member")
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Only log if level actually changed
+    if previous_level != level.value:
+        # Create audit log entry
+        audit_entry = {
+            "audit_id": f"audit_{uuid.uuid4().hex[:12]}",
+            "action_type": "admin_level_change",
+            "target_user_id": user_id,
+            "target_user_email": target_user.get("email"),
+            "target_user_name": target_user.get("name"),
+            "previous_level": previous_level,
+            "new_level": level.value,
+            "changed_by_id": user.user_id,
+            "changed_by_email": user.email,
+            "changed_by_name": user.name,
+            "timestamp": now
+        }
+        await db.audit_logs.insert_one(audit_entry)
+    
+    # Update user's admin level
+    await db.users.update_one(
+        {"user_id": user_id},
+        {"$set": {"admin_level": level.value, "updated_at": now}}
+    )
     
     updated = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     return updated
+
+@api_router.get("/audit-logs")
+async def get_audit_logs(
+    action_type: Optional[str] = None,
+    target_user_id: Optional[str] = None,
+    limit: int = Query(default=100, le=500),
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Get audit logs (County-Wide only)"""
+    query = {}
+    if action_type:
+        query["action_type"] = action_type
+    if target_user_id:
+        query["target_user_id"] = target_user_id
+    
+    logs = await db.audit_logs.find(query, {"_id": 0}).sort("timestamp", -1).to_list(limit)
+    return logs
 
 @api_router.put("/users/{user_id}/suspend")
 async def suspend_user(user_id: str, suspend: bool = True, user: UserBase = Depends(require_admin_level(AdminLevel.DISTRICT))):

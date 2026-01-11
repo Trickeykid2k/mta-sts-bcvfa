@@ -426,6 +426,148 @@ export default function GlobalAdminPanel() {
     }
   };
 
+  // Apparatus type functions
+  const addApparatusType = async () => {
+    if (!newTypeName.trim()) {
+      toast.error('Type name is required');
+      return;
+    }
+    
+    setSavingType(true);
+    try {
+      const params = new URLSearchParams({ name: newTypeName });
+      if (newTypeDesc) params.append('description', newTypeDesc);
+      
+      const response = await fetch(`${API}/apparatus-types?${params}`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+      
+      if (response.ok) {
+        toast.success('Apparatus type added');
+        setNewTypeName('');
+        setNewTypeDesc('');
+        fetchData();
+      } else {
+        const error = await response.json();
+        toast.error(error.detail || 'Failed to add apparatus type');
+      }
+    } catch (error) {
+      toast.error('Failed to add apparatus type');
+    } finally {
+      setSavingType(false);
+    }
+  };
+
+  const updateApparatusType = async (typeId, name, description) => {
+    setSavingType(true);
+    try {
+      const params = new URLSearchParams({ name });
+      if (description) params.append('description', description);
+      
+      const response = await fetch(`${API}/apparatus-types/${typeId}?${params}`, {
+        method: 'PUT',
+        credentials: 'include'
+      });
+      
+      if (response.ok) {
+        toast.success('Apparatus type updated');
+        setEditingType(null);
+        fetchData();
+      } else {
+        const error = await response.json();
+        toast.error(error.detail || 'Failed to update apparatus type');
+      }
+    } catch (error) {
+      toast.error('Failed to update apparatus type');
+    } finally {
+      setSavingType(false);
+    }
+  };
+
+  const deleteApparatusType = async (typeId) => {
+    if (!confirm('Delete this apparatus type?')) return;
+    
+    try {
+      const response = await fetch(`${API}/apparatus-types/${typeId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      
+      if (response.ok) {
+        toast.success('Apparatus type deleted');
+        fetchData();
+      } else {
+        const error = await response.json();
+        toast.error(error.detail || 'Failed to delete apparatus type');
+      }
+    } catch (error) {
+      toast.error('Failed to delete apparatus type');
+    }
+  };
+
+  // Member management functions
+  const createMember = async () => {
+    if (!newMember.email || !newMember.name) {
+      toast.error('Email and name are required');
+      return;
+    }
+    
+    setCreatingMember(true);
+    try {
+      const params = new URLSearchParams({
+        email: newMember.email,
+        name: newMember.name,
+        admin_level: newMember.admin_level
+      });
+      if (newMember.losap_number) params.append('losap_number', newMember.losap_number);
+      if (newMember.phone) params.append('phone', newMember.phone);
+      
+      const response = await fetch(`${API}/members?${params}`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+      
+      if (response.ok) {
+        toast.success('Member created successfully');
+        setNewMember({ email: '', name: '', losap_number: '', phone: '', admin_level: 'member' });
+        fetchData();
+      } else {
+        const error = await response.json();
+        toast.error(error.detail || 'Failed to create member');
+      }
+    } catch (error) {
+      toast.error('Failed to create member');
+    } finally {
+      setCreatingMember(false);
+    }
+  };
+
+  const deleteMember = async (userId) => {
+    if (!confirm('Are you sure you want to delete this member? This action cannot be undone.')) return;
+    
+    setDeletingMember(userId);
+    try {
+      const response = await fetch(`${API}/members/${userId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      
+      if (response.ok) {
+        toast.success('Member deleted successfully');
+        setSelectedUser(null);
+        fetchData();
+      } else {
+        const error = await response.json();
+        toast.error(error.detail || 'Failed to delete member');
+      }
+    } catch (error) {
+      toast.error('Failed to delete member');
+    } finally {
+      setDeletingMember(null);
+    }
+  };
+
   // Admin level display helper
   const getAdminLevelBadge = (level) => {
     const colors = {

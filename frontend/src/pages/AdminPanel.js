@@ -219,7 +219,7 @@ export default function AdminPanel() {
             Admin Panel
           </h1>
           <p className="text-zinc-400 text-sm mt-1">
-            Manage companies, stations, apparatus, and users
+            Manage station numbers, stations, apparatus, and users
           </p>
         </div>
 
@@ -227,7 +227,7 @@ export default function AdminPanel() {
           <TabsList className="bg-zinc-900 border border-zinc-800">
             <TabsTrigger value="companies" className="data-[state=active]:bg-red-600">
               <Building2 className="w-4 h-4 mr-2" />
-              Companies
+              Station Numbers
             </TabsTrigger>
             <TabsTrigger value="structure" className="data-[state=active]:bg-red-600">
               <MapPin className="w-4 h-4 mr-2" />

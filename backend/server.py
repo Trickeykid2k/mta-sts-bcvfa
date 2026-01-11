@@ -665,9 +665,9 @@ async def signup(data: SignupRequest):
     
     await db.users.insert_one(new_user)
     
-    # Return user without password hash
-    new_user.pop("password_hash", None)
-    return {"message": "Account created successfully", "user": new_user}
+    # Fetch the created user without _id and password_hash
+    created_user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
+    return {"message": "Account created successfully", "user": created_user}
 
 @api_router.post("/auth/request-password-reset")
 async def request_password_reset(data: PasswordResetRequest, request: Request):

@@ -1623,22 +1623,52 @@ async def delete_apparatus_type(
 # ============ MEMBER MANAGEMENT (County-Wide) ============
 @api_router.post("/members")
 async def create_member(
+    request: Request,
     email: str = Query(..., description="Member email"),
     name: str = Query(..., description="Member name"),
     losap_number: Optional[str] = None,
     phone: Optional[str] = None,
     admin_level: AdminLevel = AdminLevel.MEMBER,
+    company_ids: Optional[str] = None,  # Comma-separated company IDs
+    send_invitation: bool = Query(default=True, description="Send invitation email"),
     user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
 ):
-    """Create a new member (County-Wide only)"""
+    """Create a new member (County-Wide only) with invitation email"""
     now = datetime.now(timezone.utc).isoformat()
     
-    # Check if user already exists
-    existing = await db.users.find_one({"email": {"$regex": f"^{email}$", "$options": "i"}})
-    if existing:
-        raise HTTPException(status_code=400, detail="A member with this email already exists")
+    # Check for duplicates
+    duplicate_checks = []
+    
+    existing_email = await db.users.find_one({"email": {"$regex": f"^{email}$", "$options": "i"}})
+    if existing_email:
+        duplicate_checks.append("email")
+    
+    if losap_number:
+        existing_losap = await db.users.find_one({"losap_number": losap_number})
+        if existing_losap:
+            duplicate_checks.append("LOSAP number")
+    
+    if phone:
+        existing_phone = await db.users.find_one({"phone": phone})
+        if existing_phone:
+            duplicate_checks.append("phone number")
+    
+    if duplicate_checks:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Duplicate exists for: {', '.join(duplicate_checks)}. If this is an error, contact the system administrator."
+        )
     
     user_id = f"user_{uuid.uuid4().hex[:12]}"
+    
+    # Generate temporary password
+    temp_password = secrets.token_urlsafe(12)
+    password_hash = hash_password(temp_password)
+    
+    # Parse company_ids
+    company_id_list = []
+    if company_ids:
+        company_id_list = [c.strip() for c in company_ids.split(",") if c.strip()]
     
     new_member = {
         "user_id": user_id,
@@ -1646,8 +1676,10 @@ async def create_member(
         "name": name,
         "losap_number": losap_number,
         "phone": phone,
+        "password_hash": password_hash,
         "admin_level": admin_level.value,
-        "company_ids": [],
+        "company_ids": company_id_list,
+        "notification_battalions": [],
         "credentials": {"ems": [], "fire": [], "specialty": [], "driver": [], "officer": []},
         "devices": [],
         "terms_accepted": False,
@@ -1659,6 +1691,12 @@ async def create_member(
     
     await db.users.insert_one(new_member)
     
+    # Send invitation email if requested
+    email_result = None
+    if send_invitation:
+        frontend_url = os.environ.get("FRONTEND_URL", request.headers.get("origin", "https://bcvfa-staff.preview.emergentagent.com"))
+        email_result = await email_service.send_invitation(email, name, temp_password, frontend_url)
+    
     # Create audit log
     audit_entry = {
         "audit_id": f"audit_{uuid.uuid4().hex[:12]}",
@@ -1669,12 +1707,83 @@ async def create_member(
         "changed_by_id": user.user_id,
         "changed_by_email": user.email,
         "changed_by_name": user.name,
+        "invitation_sent": send_invitation,
         "timestamp": now
     }
     await db.audit_logs.insert_one(audit_entry)
     
-    # Return without _id
-    result = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    # Return without _id and password_hash
+    result = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
+    return {
+        "member": result, 
+        "temp_password": temp_password if not send_invitation else None,
+        "invitation_sent": send_invitation,
+        "email_status": email_result
+    }
+
+@api_router.put("/members/{user_id}")
+async def update_member(
+    user_id: str,
+    email: Optional[str] = None,
+    losap_number: Optional[str] = None,
+    name: Optional[str] = None,
+    phone: Optional[str] = None,
+    company_ids: Optional[str] = None,  # Comma-separated
+    admin_level: Optional[AdminLevel] = None,
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Update member details (County-Wide only)"""
+    member = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+    
+    now = datetime.now(timezone.utc).isoformat()
+    update_data = {"updated_at": now}
+    
+    # Check for duplicates before updating
+    if email and email.lower() != member.get("email", "").lower():
+        existing = await db.users.find_one({"email": {"$regex": f"^{email}$", "$options": "i"}, "user_id": {"$ne": user_id}})
+        if existing:
+            raise HTTPException(status_code=400, detail="Email already in use by another member")
+        update_data["email"] = email
+    
+    if losap_number and losap_number != member.get("losap_number"):
+        existing = await db.users.find_one({"losap_number": losap_number, "user_id": {"$ne": user_id}})
+        if existing:
+            raise HTTPException(status_code=400, detail="LOSAP number already in use by another member")
+        update_data["losap_number"] = losap_number
+    
+    if phone and phone != member.get("phone"):
+        existing = await db.users.find_one({"phone": phone, "user_id": {"$ne": user_id}})
+        if existing:
+            raise HTTPException(status_code=400, detail="Phone number already in use by another member")
+        update_data["phone"] = phone
+    
+    if name:
+        update_data["name"] = name
+    
+    if company_ids is not None:
+        update_data["company_ids"] = [c.strip() for c in company_ids.split(",") if c.strip()]
+    
+    if admin_level:
+        update_data["admin_level"] = admin_level.value
+    
+    await db.users.update_one({"user_id": user_id}, {"$set": update_data})
+    
+    # Create audit log
+    audit_entry = {
+        "audit_id": f"audit_{uuid.uuid4().hex[:12]}",
+        "action_type": "member_updated",
+        "target_user_id": user_id,
+        "changes": {k: v for k, v in update_data.items() if k != "updated_at"},
+        "changed_by_id": user.user_id,
+        "changed_by_email": user.email,
+        "changed_by_name": user.name,
+        "timestamp": now
+    }
+    await db.audit_logs.insert_one(audit_entry)
+    
+    result = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
     return result
 
 @api_router.delete("/members/{user_id}")

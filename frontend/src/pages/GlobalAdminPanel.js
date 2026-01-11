@@ -59,9 +59,21 @@ export default function GlobalAdminPanel() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
 
+  // Apparatus types management states
+  const [apparatusTypes, setApparatusTypes] = useState([]);
+  const [newTypeName, setNewTypeName] = useState('');
+  const [newTypeDesc, setNewTypeDesc] = useState('');
+  const [editingType, setEditingType] = useState(null);
+  const [savingType, setSavingType] = useState(false);
+
+  // New member states
+  const [newMember, setNewMember] = useState({ email: '', name: '', losap_number: '', phone: '', admin_level: 'member' });
+  const [creatingMember, setCreatingMember] = useState(false);
+  const [deletingMember, setDeletingMember] = useState(null);
+
   const fetchData = useCallback(async () => {
     try {
-      const [compRes, batRes, staRes, configsRes, widgetTypesRes, staffingRes, usersRes, auditRes] = await Promise.all([
+      const [compRes, batRes, staRes, configsRes, widgetTypesRes, staffingRes, usersRes, auditRes, typesRes] = await Promise.all([
         fetch(`${API}/companies`, { credentials: 'include' }),
         fetch(`${API}/battalions`, { credentials: 'include' }),
         fetch(`${API}/stations`, { credentials: 'include' }),
@@ -70,6 +82,7 @@ export default function GlobalAdminPanel() {
         fetch(`${API}/minimum-staffing`, { credentials: 'include' }),
         fetch(`${API}/users`, { credentials: 'include' }),
         fetch(`${API}/audit-logs?limit=100`, { credentials: 'include' }),
+        fetch(`${API}/apparatus-types`, { credentials: 'include' }),
       ]);
 
       if (compRes.ok) setCompanies(await compRes.json());
@@ -83,6 +96,7 @@ export default function GlobalAdminPanel() {
       if (staffingRes.ok) setMinimumStaffing(await staffingRes.json());
       if (usersRes.ok) setAllUsers(await usersRes.json());
       if (auditRes.ok) setAuditLogs(await auditRes.json());
+      if (typesRes.ok) setApparatusTypes(await typesRes.json());
     } catch (error) {
       console.error('Failed to fetch data:', error);
     } finally {

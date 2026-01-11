@@ -155,6 +155,7 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 6. Dynamic dashboard widget rendering based on admin configuration
 
 ## Changelog
+- **Jan 11, 2025**: Added Role Change Audit Log feature to track all admin level changes
 - **Jan 10, 2025**: Added User Management tab to Global Admin Panel with search and admin level assignment
 - **Jan 10, 2025**: Added cross-staffing feature (max 2 apparatus per member) with visual indicator
 - **Jan 10, 2025**: Added color-coded admin level display under user names in sidebar

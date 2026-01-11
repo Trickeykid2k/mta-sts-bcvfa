@@ -25,8 +25,8 @@ export default function SignupPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    // Fetch companies for selection
-    fetch(`${API}/companies`)
+    // Fetch companies for selection (public endpoint)
+    fetch(`${API}/companies/public`)
       .then(res => res.json())
       .then(data => setCompanies(data))
       .catch(err => console.error('Failed to load station numbers:', err));

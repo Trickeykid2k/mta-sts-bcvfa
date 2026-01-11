@@ -422,6 +422,19 @@ export default function AdminPanel() {
             <div className="control-card p-4">
               <h3 className="text-label mb-3">Add Apparatus</h3>
               <div className="flex flex-wrap gap-3">
+                <Select
+                  value={newApparatus.company_id}
+                  onValueChange={(value) => setNewApparatus({ ...newApparatus, company_id: value })}
+                >
+                  <SelectTrigger className="w-40 bg-zinc-950 border-zinc-800">
+                    <SelectValue placeholder="Station Number" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-900 border-zinc-800">
+                    {companies.map((comp) => (
+                      <SelectItem key={comp.company_id} value={comp.company_id}>{comp.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Input
                   placeholder="Apparatus name (e.g., Engine 1)"
                   value={newApparatus.name}
@@ -456,19 +469,6 @@ export default function AdminPanel() {
                   <SelectContent className="bg-zinc-900 border-zinc-800">
                     {stations.map((sta) => (
                       <SelectItem key={sta.station_id} value={sta.station_id}>{sta.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={newApparatus.company_id}
-                  onValueChange={(value) => setNewApparatus({ ...newApparatus, company_id: value })}
-                >
-                  <SelectTrigger className="w-40 bg-zinc-950 border-zinc-800">
-                    <SelectValue placeholder="Company" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-zinc-900 border-zinc-800">
-                    {companies.map((comp) => (
-                      <SelectItem key={comp.company_id} value={comp.company_id}>{comp.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

@@ -1141,7 +1141,213 @@ async def update_credentials_config(config: dict, user: UserBase = Depends(requi
     return config
 
 
-# ============ MINIMUM STAFFING CONFIGURATION ============
+# ============ APPARATUS TYPES CONFIGURATION ============
+@api_router.get("/apparatus-types")
+async def get_apparatus_types(user: UserBase = Depends(get_current_user)):
+    """Get all apparatus types"""
+    config = await db.apparatus_types.find_one({}, {"_id": 0})
+    if not config:
+        # Default apparatus types
+        default_types = [
+            {"id": "engine", "name": "Engine", "description": "Fire suppression"},
+            {"id": "truck", "name": "Truck", "description": "Ladder operations"},
+            {"id": "squad", "name": "Squad", "description": "Rescue operations"},
+            {"id": "ambulance", "name": "Ambulance", "description": "EMS transport"},
+            {"id": "rescue", "name": "Rescue", "description": "Technical rescue"},
+            {"id": "tanker", "name": "Tanker", "description": "Water supply"},
+            {"id": "brush", "name": "Brush", "description": "Wildland firefighting"},
+            {"id": "boat", "name": "Boat", "description": "Water rescue"},
+            {"id": "command", "name": "Command", "description": "Command vehicle"},
+        ]
+        config = {"types": default_types}
+        await db.apparatus_types.insert_one(config)
+    return config.get("types", [])
+
+@api_router.post("/apparatus-types")
+async def add_apparatus_type(
+    name: str = Query(..., min_length=1),
+    description: Optional[str] = None,
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Add a new apparatus type (County-Wide only)"""
+    now = datetime.now(timezone.utc).isoformat()
+    type_id = name.lower().replace(" ", "_")
+    
+    new_type = {
+        "id": type_id,
+        "name": name,
+        "description": description or "",
+        "created_at": now
+    }
+    
+    # Get current types
+    config = await db.apparatus_types.find_one({})
+    if config:
+        # Check if type already exists
+        existing_types = config.get("types", [])
+        if any(t["id"] == type_id or t["name"].lower() == name.lower() for t in existing_types):
+            raise HTTPException(status_code=400, detail="Apparatus type already exists")
+        
+        existing_types.append(new_type)
+        await db.apparatus_types.update_one({}, {"$set": {"types": existing_types}})
+    else:
+        await db.apparatus_types.insert_one({"types": [new_type]})
+    
+    return new_type
+
+@api_router.put("/apparatus-types/{type_id}")
+async def update_apparatus_type(
+    type_id: str,
+    name: str = Query(..., min_length=1),
+    description: Optional[str] = None,
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Update an apparatus type name (County-Wide only)"""
+    config = await db.apparatus_types.find_one({})
+    if not config:
+        raise HTTPException(status_code=404, detail="Apparatus types not configured")
+    
+    types = config.get("types", [])
+    found = False
+    for t in types:
+        if t["id"] == type_id:
+            t["name"] = name
+            if description is not None:
+                t["description"] = description
+            found = True
+            break
+    
+    if not found:
+        raise HTTPException(status_code=404, detail="Apparatus type not found")
+    
+    await db.apparatus_types.update_one({}, {"$set": {"types": types}})
+    return {"id": type_id, "name": name, "description": description}
+
+@api_router.delete("/apparatus-types/{type_id}")
+async def delete_apparatus_type(
+    type_id: str,
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Delete an apparatus type (County-Wide only)"""
+    config = await db.apparatus_types.find_one({})
+    if not config:
+        raise HTTPException(status_code=404, detail="Apparatus types not configured")
+    
+    types = config.get("types", [])
+    original_len = len(types)
+    types = [t for t in types if t["id"] != type_id]
+    
+    if len(types) == original_len:
+        raise HTTPException(status_code=404, detail="Apparatus type not found")
+    
+    await db.apparatus_types.update_one({}, {"$set": {"types": types}})
+    return {"message": "Apparatus type deleted"}
+
+
+# ============ MEMBER MANAGEMENT (County-Wide) ============
+@api_router.post("/members")
+async def create_member(
+    email: str = Query(..., description="Member email"),
+    name: str = Query(..., description="Member name"),
+    losap_number: Optional[str] = None,
+    phone: Optional[str] = None,
+    admin_level: AdminLevel = AdminLevel.MEMBER,
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Create a new member (County-Wide only)"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Check if user already exists
+    existing = await db.users.find_one({"email": {"$regex": f"^{email}$", "$options": "i"}})
+    if existing:
+        raise HTTPException(status_code=400, detail="A member with this email already exists")
+    
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    
+    new_member = {
+        "user_id": user_id,
+        "email": email,
+        "name": name,
+        "losap_number": losap_number,
+        "phone": phone,
+        "admin_level": admin_level.value,
+        "company_ids": [],
+        "credentials": {"ems": [], "fire": [], "specialty": [], "driver": [], "officer": []},
+        "devices": [],
+        "terms_accepted": False,
+        "is_suspended": False,
+        "available_from_home": False,
+        "created_at": now,
+        "created_by": user.user_id
+    }
+    
+    await db.users.insert_one(new_member)
+    
+    # Create audit log
+    audit_entry = {
+        "audit_id": f"audit_{uuid.uuid4().hex[:12]}",
+        "action_type": "member_created",
+        "target_user_id": user_id,
+        "target_user_email": email,
+        "target_user_name": name,
+        "changed_by_id": user.user_id,
+        "changed_by_email": user.email,
+        "changed_by_name": user.name,
+        "timestamp": now
+    }
+    await db.audit_logs.insert_one(audit_entry)
+    
+    # Return without _id
+    result = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    return result
+
+@api_router.delete("/members/{user_id}")
+async def delete_member(
+    user_id: str,
+    user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))
+):
+    """Delete a member (County-Wide only)"""
+    # Prevent self-deletion
+    if user_id == user.user_id:
+        raise HTTPException(status_code=400, detail="Cannot delete your own account")
+    
+    # Get member info for audit log
+    member = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+    
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Remove from all apparatus crews
+    await db.apparatus.update_many(
+        {"current_crew": user_id},
+        {"$pull": {"current_crew": user_id}}
+    )
+    
+    # Delete user sessions
+    await db.user_sessions.delete_many({"user_id": user_id})
+    
+    # Delete the user
+    result = await db.users.delete_one({"user_id": user_id})
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Member not found")
+    
+    # Create audit log
+    audit_entry = {
+        "audit_id": f"audit_{uuid.uuid4().hex[:12]}",
+        "action_type": "member_deleted",
+        "target_user_id": user_id,
+        "target_user_email": member.get("email"),
+        "target_user_name": member.get("name"),
+        "changed_by_id": user.user_id,
+        "changed_by_email": user.email,
+        "changed_by_name": user.name,
+        "timestamp": now
+    }
+    await db.audit_logs.insert_one(audit_entry)
+    
+    return {"message": "Member deleted successfully"}
 @api_router.get("/minimum-staffing")
 async def get_minimum_staffing(user: UserBase = Depends(get_current_user)):
     """Get minimum staffing requirements by apparatus type"""

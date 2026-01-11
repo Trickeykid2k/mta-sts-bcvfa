@@ -138,7 +138,7 @@ export default function AdminPanel() {
 
   // Station functions
   const createStation = async () => {
-    if (!newStation.name || !newStation.company_id) return toast.error('Station name and company required');
+    if (!newStation.name || !newStation.company_id) return toast.error('Station name and station number required');
     try {
       const response = await fetch(`${API}/stations`, {
         method: 'POST',
@@ -159,7 +159,7 @@ export default function AdminPanel() {
   // Apparatus functions
   const createApparatus = async () => {
     if (!newApparatus.name || !newApparatus.station_id || !newApparatus.company_id) {
-      return toast.error('Name, station, and company required');
+      return toast.error('Name, station, and station number required');
     }
     try {
       const response = await fetch(`${API}/apparatus`, {

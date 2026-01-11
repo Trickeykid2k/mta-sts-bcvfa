@@ -18,7 +18,8 @@ import {
   Building2, Truck, Users, Upload, FileSpreadsheet, Plus, 
   Settings, LayoutDashboard, GripVertical, Eye, EyeOff,
   Download, AlertCircle, CheckCircle, Loader2, Gauge, Save,
-  Search, UserCog, Shield, ChevronRight, History, ArrowRight
+  Search, UserCog, Shield, ChevronRight, History, ArrowRight,
+  Pencil, Trash2, UserPlus, UserMinus
 } from 'lucide-react';
 
 export default function GlobalAdminPanel() {

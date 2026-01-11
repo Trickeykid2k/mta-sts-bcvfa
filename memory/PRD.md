@@ -135,6 +135,7 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 - `terms` - Terms and conditions document
 - `api_configs` - External API configurations (placeholder)
 - `minimum_staffing` - Minimum staffing requirements by apparatus type
+- `audit_logs` - Role change audit trail (NEW)
 
 ## Admin Access Levels
 | Level | Color | Permissions |

@@ -243,14 +243,14 @@ export default function AdminPanel() {
             </TabsTrigger>
           </TabsList>
 
-          {/* Companies Tab */}
+          {/* Station Numbers Tab */}
           <TabsContent value="companies" className="space-y-4">
             {isCountyAdmin && (
               <div className="control-card p-4">
-                <h3 className="text-label mb-3">Add Company</h3>
+                <h3 className="text-label mb-3">Add Station Number</h3>
                 <div className="flex flex-wrap gap-3">
                   <Input
-                    placeholder="Company name"
+                    placeholder="Station number"
                     value={newCompany.name}
                     onChange={(e) => setNewCompany({ ...newCompany, name: e.target.value })}
                     className="bg-zinc-950 border-zinc-800 w-48"
@@ -280,7 +280,7 @@ export default function AdminPanel() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Company</th>
+                    <th>Station Number</th>
                     <th>Battalion</th>
                     <th>Zone</th>
                     {isCountyAdmin && <th>Actions</th>}

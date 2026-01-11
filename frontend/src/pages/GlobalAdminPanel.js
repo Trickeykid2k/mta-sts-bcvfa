@@ -479,6 +479,10 @@ export default function GlobalAdminPanel() {
               <UserCog className="w-4 h-4 mr-2" />
               User Management
             </TabsTrigger>
+            <TabsTrigger value="audit" className="data-[state=active]:bg-red-600" data-testid="audit-log-tab">
+              <History className="w-4 h-4 mr-2" />
+              Audit Log
+            </TabsTrigger>
           </TabsList>
 
           {/* Data Import Tab */}

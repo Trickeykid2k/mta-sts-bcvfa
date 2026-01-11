@@ -71,12 +71,6 @@ export default function GlobalAdminPanel() {
         fetch(`${API}/users`, { credentials: 'include' }),
         fetch(`${API}/audit-logs?limit=100`, { credentials: 'include' }),
       ]);
-        fetch(`${API}/stations`, { credentials: 'include' }),
-        fetch(`${API}/dashboard-configs`, { credentials: 'include' }),
-        fetch(`${API}/dashboard-widget-types`, { credentials: 'include' }),
-        fetch(`${API}/minimum-staffing`, { credentials: 'include' }),
-        fetch(`${API}/users`, { credentials: 'include' }),
-      ]);
 
       if (compRes.ok) setCompanies(await compRes.json());
       if (batRes.ok) setBattalions(await batRes.json());
@@ -88,6 +82,7 @@ export default function GlobalAdminPanel() {
       }
       if (staffingRes.ok) setMinimumStaffing(await staffingRes.json());
       if (usersRes.ok) setAllUsers(await usersRes.json());
+      if (auditRes.ok) setAuditLogs(await auditRes.json());
     } catch (error) {
       console.error('Failed to fetch data:', error);
     } finally {

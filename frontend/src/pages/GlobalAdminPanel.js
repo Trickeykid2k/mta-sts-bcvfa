@@ -1238,6 +1238,90 @@ export default function GlobalAdminPanel() {
               </div>
             </div>
           </TabsContent>
+
+          {/* Audit Log Tab */}
+          <TabsContent value="audit" className="space-y-6">
+            <div className="control-card p-6">
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h3 className="text-lg font-heading font-bold text-white flex items-center gap-2">
+                    <History className="w-5 h-5 text-purple-500" />
+                    Role Change Audit Log
+                  </h3>
+                  <p className="text-zinc-400 text-sm mt-1">
+                    Track all admin level changes with timestamps and accountability
+                  </p>
+                </div>
+                <Button
+                  onClick={fetchData}
+                  variant="outline"
+                  className="bg-zinc-800 border-zinc-700"
+                >
+                  Refresh
+                </Button>
+              </div>
+
+              {auditLogs.length === 0 ? (
+                <div className="text-center py-12">
+                  <History className="w-12 h-12 text-zinc-600 mx-auto mb-4" />
+                  <p className="text-zinc-400">No audit logs yet</p>
+                  <p className="text-zinc-500 text-sm mt-1">Admin level changes will appear here</p>
+                </div>
+              ) : (
+                <ScrollArea className="h-[500px]">
+                  <div className="space-y-3">
+                    {auditLogs.map((log) => (
+                      <div
+                        key={log.audit_id}
+                        className="p-4 bg-zinc-900/50 rounded-sm border border-white/5"
+                        data-testid={`audit-log-${log.audit_id}`}
+                      >
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-2">
+                              <span className="text-white font-medium">{log.target_user_name}</span>
+                              <span className="text-zinc-500 text-sm">({log.target_user_email})</span>
+                            </div>
+                            
+                            <div className="flex items-center gap-2 text-sm">
+                              {getAdminLevelBadge(log.previous_level)}
+                              <ArrowRight className="w-4 h-4 text-zinc-500" />
+                              {getAdminLevelBadge(log.new_level)}
+                            </div>
+                          </div>
+                          
+                          <div className="text-right">
+                            <p className="text-zinc-500 text-xs">
+                              {new Date(log.timestamp).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit'
+                              })}
+                            </p>
+                            <p className="text-zinc-600 text-xs mt-1">
+                              by {log.changed_by_name}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              )}
+
+              {/* Audit Log Info */}
+              <div className="mt-6 p-4 bg-purple-500/10 rounded-sm border border-purple-500/20">
+                <h4 className="text-purple-400 font-medium text-sm mb-2">About Audit Logs</h4>
+                <ul className="text-zinc-400 text-sm space-y-1">
+                  <li>• All admin level changes are automatically recorded</li>
+                  <li>• Logs show who made the change and when</li>
+                  <li>• Audit history is retained for compliance and accountability</li>
+                </ul>
+              </div>
+            </div>
+          </TabsContent>
         </Tabs>
       </div>
     </Layout>

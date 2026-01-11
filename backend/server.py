@@ -177,11 +177,14 @@ class UserBase(BaseModel):
     picture: Optional[str] = None
     losap_number: Optional[str] = None
     phone: Optional[str] = None
+    password_hash: Optional[str] = None
     admin_level: AdminLevel = AdminLevel.MEMBER
     company_ids: List[str] = []
     battalion_id: Optional[str] = None
     zone_id: Optional[str] = None
     station_id: Optional[str] = None
+    current_session_station_id: Optional[str] = None  # Station selected for current session
+    notification_battalions: List[str] = []  # Battalion IDs for notifications
     credentials: CredentialLevels = CredentialLevels()
     devices: List[str] = []
     terms_accepted: bool = False

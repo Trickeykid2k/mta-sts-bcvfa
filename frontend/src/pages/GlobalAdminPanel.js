@@ -55,11 +55,22 @@ export default function GlobalAdminPanel() {
   const [selectedUser, setSelectedUser] = useState(null);
   const [updatingUser, setUpdatingUser] = useState(false);
 
+  // Audit log states
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
+
   const fetchData = useCallback(async () => {
     try {
-      const [compRes, batRes, staRes, configsRes, widgetTypesRes, staffingRes, usersRes] = await Promise.all([
+      const [compRes, batRes, staRes, configsRes, widgetTypesRes, staffingRes, usersRes, auditRes] = await Promise.all([
         fetch(`${API}/companies`, { credentials: 'include' }),
         fetch(`${API}/battalions`, { credentials: 'include' }),
+        fetch(`${API}/stations`, { credentials: 'include' }),
+        fetch(`${API}/dashboard-configs`, { credentials: 'include' }),
+        fetch(`${API}/dashboard-widget-types`, { credentials: 'include' }),
+        fetch(`${API}/minimum-staffing`, { credentials: 'include' }),
+        fetch(`${API}/users`, { credentials: 'include' }),
+        fetch(`${API}/audit-logs?limit=100`, { credentials: 'include' }),
+      ]);
         fetch(`${API}/stations`, { credentials: 'include' }),
         fetch(`${API}/dashboard-configs`, { credentials: 'include' }),
         fetch(`${API}/dashboard-widget-types`, { credentials: 'include' }),

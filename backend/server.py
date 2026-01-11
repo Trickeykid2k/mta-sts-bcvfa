@@ -1021,10 +1021,28 @@ async def join_apparatus(apparatus_id: str, user: UserBase = Depends(get_current
     if len(apparatus.get("current_crew", [])) >= apparatus.get("max_positions", 4):
         raise HTTPException(status_code=400, detail="Apparatus is fully staffed")
     
-    # Check cross-staffing limit (max 2 apparatus per member)
-    member_apparatus_count = await db.apparatus.count_documents({"current_crew": user.user_id})
-    if member_apparatus_count >= 2:
-        raise HTTPException(status_code=400, detail="Maximum of 2 apparatus allowed per member (cross-staffing limit)")
+    # Members can only join apparatus from their session station
+    if user.admin_level == AdminLevel.MEMBER.value:
+        if not user.current_session_station_id:
+            raise HTTPException(status_code=400, detail="Please select a station for this session first")
+        if apparatus.get("station_id") != user.current_session_station_id:
+            raise HTTPException(status_code=400, detail="You can only join apparatus from your current session station")
+    
+    # Get all apparatus the user is currently on
+    user_current_apparatus = await db.apparatus.find({"current_crew": user.user_id}, {"_id": 0}).to_list(100)
+    
+    # Check cross-staffing limit (max 2 apparatus, excluding ambulances)
+    non_ambulance_count = sum(1 for a in user_current_apparatus if a.get("apparatus_type", "").lower() != "ambulance")
+    is_ambulance = apparatus.get("apparatus_type", "").lower() == "ambulance"
+    
+    if not is_ambulance and non_ambulance_count >= 2:
+        raise HTTPException(status_code=400, detail="Maximum of 2 non-ambulance apparatus allowed per member (cross-staffing limit)")
+    
+    # Cross-staffing must be from same station (for members)
+    if user.admin_level == AdminLevel.MEMBER.value and len(user_current_apparatus) > 0:
+        current_stations = set(a.get("station_id") for a in user_current_apparatus)
+        if apparatus.get("station_id") not in current_stations and len(current_stations) > 0:
+            raise HTTPException(status_code=400, detail="Cross-staffing is only allowed within the same station")
     
     now = datetime.now(timezone.utc).isoformat()
     await db.apparatus.update_one(

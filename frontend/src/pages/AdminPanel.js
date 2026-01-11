@@ -382,19 +382,12 @@ export default function AdminPanel() {
             <div className="control-card p-4">
               <h3 className="text-lg font-heading font-bold text-white mb-4">Stations</h3>
               <div className="flex flex-wrap gap-3 mb-4">
-                <Input
-                  placeholder="Station name"
-                  value={newStation.name}
-                  onChange={(e) => setNewStation({ ...newStation, name: e.target.value })}
-                  className="bg-zinc-950 border-zinc-800 w-40"
-                  data-testid="station-name-input"
-                />
                 <Select
                   value={newStation.company_id}
                   onValueChange={(value) => setNewStation({ ...newStation, company_id: value })}
                 >
                   <SelectTrigger className="w-40 bg-zinc-950 border-zinc-800">
-                    <SelectValue placeholder="Company" />
+                    <SelectValue placeholder="Station Number" />
                   </SelectTrigger>
                   <SelectContent className="bg-zinc-900 border-zinc-800">
                     {companies.map((comp) => (
@@ -402,6 +395,13 @@ export default function AdminPanel() {
                     ))}
                   </SelectContent>
                 </Select>
+                <Input
+                  placeholder="Station name"
+                  value={newStation.name}
+                  onChange={(e) => setNewStation({ ...newStation, name: e.target.value })}
+                  className="bg-zinc-950 border-zinc-800 w-40"
+                  data-testid="station-name-input"
+                />
                 <Button onClick={createStation} className="bg-red-600 hover:bg-red-700" data-testid="create-station-btn">
                   <Plus className="w-4 h-4 mr-1" /> Add
                 </Button>
@@ -409,8 +409,8 @@ export default function AdminPanel() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {stations.map((sta) => (
                   <div key={sta.station_id} className="p-3 bg-zinc-900/50 rounded-sm border border-white/5">
-                    <p className="font-medium text-white">{sta.name}</p>
                     <p className="text-xs text-zinc-500">{companies.find(c => c.company_id === sta.company_id)?.name}</p>
+                    <p className="font-medium text-white">{sta.name}</p>
                   </div>
                 ))}
               </div>

@@ -598,18 +598,12 @@ export default function GlobalAdminPanel() {
                       <div key={index} className="p-4 bg-zinc-900/50 rounded-sm border border-white/5">
                         {importType === 'stations' && (
                           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                            <Input
-                              placeholder="Station Name *"
-                              value={entry.name}
-                              onChange={(e) => updateEntry(index, 'name', e.target.value)}
-                              className="bg-zinc-950 border-zinc-800"
-                            />
                             <Select
                               value={entry.company_id}
                               onValueChange={(value) => updateEntry(index, 'company_id', value)}
                             >
                               <SelectTrigger className="bg-zinc-950 border-zinc-800">
-                                <SelectValue placeholder="Company *" />
+                                <SelectValue placeholder="Station Number *" />
                               </SelectTrigger>
                               <SelectContent className="bg-zinc-900 border-zinc-800">
                                 {companies.map(c => (
@@ -617,6 +611,12 @@ export default function GlobalAdminPanel() {
                                 ))}
                               </SelectContent>
                             </Select>
+                            <Input
+                              placeholder="Station Name *"
+                              value={entry.name}
+                              onChange={(e) => updateEntry(index, 'name', e.target.value)}
+                              className="bg-zinc-950 border-zinc-800"
+                            />
                             <Select
                               value={entry.battalion_id}
                               onValueChange={(value) => updateEntry(index, 'battalion_id', value)}

@@ -814,6 +814,12 @@ async def get_companies(user: UserBase = Depends(get_current_user)):
     companies = await db.companies.find({}, {"_id": 0}).to_list(1000)
     return companies
 
+@api_router.get("/companies/public")
+async def get_companies_public():
+    """Get all companies (public, for signup)"""
+    companies = await db.companies.find({}, {"_id": 0, "company_id": 1, "name": 1}).to_list(100)
+    return companies
+
 @api_router.post("/companies", response_model=Company)
 async def create_company(data: CompanyCreate, user: UserBase = Depends(require_admin_level(AdminLevel.COUNTY_WIDE))):
     """Create a company (County-Wide only)"""

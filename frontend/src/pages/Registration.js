@@ -63,7 +63,7 @@ export default function Registration() {
     }
 
     if (formData.company_ids.length === 0) {
-      toast.error('Please select at least one company');
+      toast.error('Please select at least one station number');
       return;
     }
 

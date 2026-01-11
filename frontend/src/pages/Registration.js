@@ -174,13 +174,13 @@ export default function Registration() {
             </div>
           </div>
 
-          {/* Company Selection */}
+          {/* Station Number Selection */}
           <div className="control-card p-6">
-            <h2 className="text-lg font-heading font-bold text-white mb-4">Company Affiliation *</h2>
-            <p className="text-zinc-400 text-sm mb-4">Select all companies you are affiliated with</p>
+            <h2 className="text-lg font-heading font-bold text-white mb-4">Station Number Affiliation *</h2>
+            <p className="text-zinc-400 text-sm mb-4">Select all station numbers you are affiliated with</p>
             
             {companies.length === 0 ? (
-              <p className="text-zinc-500 text-sm italic">No companies available. Contact an administrator.</p>
+              <p className="text-zinc-500 text-sm italic">No station numbers available. Contact an administrator.</p>
             ) : (
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                 {companies.map((company) => (

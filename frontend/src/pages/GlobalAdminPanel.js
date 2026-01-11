@@ -994,6 +994,298 @@ export default function GlobalAdminPanel() {
             )}
           </TabsContent>
 
+          {/* Apparatus Types Tab */}
+          <TabsContent value="apparatus-types" className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Add New Type */}
+              <div className="control-card p-6">
+                <h3 className="text-lg font-heading font-bold text-white mb-4 flex items-center gap-2">
+                  <Plus className="w-5 h-5 text-emerald-500" />
+                  Add New Apparatus Type
+                </h3>
+                
+                <div className="space-y-4">
+                  <div>
+                    <Label className="text-label">Type Name *</Label>
+                    <Input
+                      placeholder="e.g., Heavy Rescue"
+                      value={newTypeName}
+                      onChange={(e) => setNewTypeName(e.target.value)}
+                      className="bg-zinc-950 border-zinc-800 mt-1"
+                      data-testid="new-type-name"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-label">Description</Label>
+                    <Input
+                      placeholder="Brief description of this apparatus type"
+                      value={newTypeDesc}
+                      onChange={(e) => setNewTypeDesc(e.target.value)}
+                      className="bg-zinc-950 border-zinc-800 mt-1"
+                      data-testid="new-type-desc"
+                    />
+                  </div>
+                  <Button
+                    onClick={addApparatusType}
+                    disabled={savingType || !newTypeName.trim()}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700"
+                    data-testid="add-type-btn"
+                  >
+                    {savingType ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
+                    Add Apparatus Type
+                  </Button>
+                </div>
+              </div>
+
+              {/* Existing Types */}
+              <div className="control-card p-6">
+                <h3 className="text-lg font-heading font-bold text-white mb-4 flex items-center gap-2">
+                  <Truck className="w-5 h-5 text-blue-500" />
+                  Apparatus Types ({apparatusTypes.length})
+                </h3>
+                
+                <ScrollArea className="h-[400px]">
+                  <div className="space-y-2">
+                    {apparatusTypes.map((type) => (
+                      <div
+                        key={type.id}
+                        className="p-3 bg-zinc-900/50 rounded-sm border border-white/5"
+                      >
+                        {editingType?.id === type.id ? (
+                          <div className="space-y-2">
+                            <Input
+                              value={editingType.name}
+                              onChange={(e) => setEditingType({ ...editingType, name: e.target.value })}
+                              className="bg-zinc-950 border-zinc-800"
+                              autoFocus
+                            />
+                            <Input
+                              value={editingType.description || ''}
+                              onChange={(e) => setEditingType({ ...editingType, description: e.target.value })}
+                              placeholder="Description"
+                              className="bg-zinc-950 border-zinc-800"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                onClick={() => updateApparatusType(type.id, editingType.name, editingType.description)}
+                                disabled={savingType}
+                                className="bg-emerald-600 hover:bg-emerald-700"
+                              >
+                                {savingType ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                                <span className="ml-1">Save</span>
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setEditingType(null)}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className="text-white font-medium">{type.name}</p>
+                              {type.description && (
+                                <p className="text-zinc-500 text-xs">{type.description}</p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setEditingType(type)}
+                                className="text-blue-400 hover:text-blue-300"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => deleteApparatusType(type.id)}
+                                className="text-rose-400 hover:text-rose-300"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              </div>
+            </div>
+          </TabsContent>
+
+          {/* Members Management Tab */}
+          <TabsContent value="members" className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Add New Member */}
+              <div className="control-card p-6">
+                <h3 className="text-lg font-heading font-bold text-white mb-4 flex items-center gap-2">
+                  <UserPlus className="w-5 h-5 text-emerald-500" />
+                  Add New Member
+                </h3>
+                
+                <div className="space-y-4">
+                  <div>
+                    <Label className="text-label">Email *</Label>
+                    <Input
+                      type="email"
+                      placeholder="member@example.com"
+                      value={newMember.email}
+                      onChange={(e) => setNewMember({ ...newMember, email: e.target.value })}
+                      className="bg-zinc-950 border-zinc-800 mt-1"
+                      data-testid="new-member-email"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-label">Name *</Label>
+                    <Input
+                      placeholder="Full Name"
+                      value={newMember.name}
+                      onChange={(e) => setNewMember({ ...newMember, name: e.target.value })}
+                      className="bg-zinc-950 border-zinc-800 mt-1"
+                      data-testid="new-member-name"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label className="text-label">LOSAP #</Label>
+                      <Input
+                        placeholder="LOSAP Number"
+                        value={newMember.losap_number}
+                        onChange={(e) => setNewMember({ ...newMember, losap_number: e.target.value })}
+                        className="bg-zinc-950 border-zinc-800 mt-1"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-label">Phone</Label>
+                      <Input
+                        placeholder="Phone Number"
+                        value={newMember.phone}
+                        onChange={(e) => setNewMember({ ...newMember, phone: e.target.value })}
+                        className="bg-zinc-950 border-zinc-800 mt-1"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <Label className="text-label">Admin Level</Label>
+                    <Select
+                      value={newMember.admin_level}
+                      onValueChange={(value) => setNewMember({ ...newMember, admin_level: value })}
+                    >
+                      <SelectTrigger className="bg-zinc-950 border-zinc-800 mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="bg-zinc-900 border-zinc-800">
+                        {adminLevels.map(l => (
+                          <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Button
+                    onClick={createMember}
+                    disabled={creatingMember || !newMember.email || !newMember.name}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700"
+                    data-testid="add-member-btn"
+                  >
+                    {creatingMember ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <UserPlus className="w-4 h-4 mr-2" />}
+                    Add Member
+                  </Button>
+                </div>
+
+                <div className="mt-6 p-4 bg-blue-500/10 rounded-sm border border-blue-500/20">
+                  <h4 className="text-blue-400 font-medium text-sm mb-2">Note</h4>
+                  <p className="text-zinc-400 text-sm">
+                    Members created here will need to complete registration when they first log in with Google.
+                    Their email must match the Google account they use to sign in.
+                  </p>
+                </div>
+              </div>
+
+              {/* Delete Member */}
+              <div className="control-card p-6">
+                <h3 className="text-lg font-heading font-bold text-white mb-4 flex items-center gap-2">
+                  <UserMinus className="w-5 h-5 text-rose-500" />
+                  Delete Member
+                </h3>
+                <p className="text-zinc-400 text-sm mb-4">
+                  Search for a member to delete. This action cannot be undone.
+                </p>
+                
+                <div className="flex gap-2 mb-4">
+                  <Input
+                    placeholder="Search by name, email, or LOSAP..."
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleUserSearch()}
+                    className="bg-zinc-950 border-zinc-800"
+                  />
+                  <Button
+                    onClick={handleUserSearch}
+                    disabled={searching}
+                    className="bg-zinc-700 hover:bg-zinc-600"
+                  >
+                    {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                  </Button>
+                </div>
+
+                <ScrollArea className="h-[350px]">
+                  <div className="space-y-2">
+                    {searchResults.length > 0 ? (
+                      searchResults.map((u) => (
+                        <div
+                          key={u.user_id}
+                          className="p-3 bg-zinc-900/50 rounded-sm border border-white/5 flex items-center justify-between"
+                        >
+                          <div>
+                            <p className="text-white font-medium">{u.name}</p>
+                            <p className="text-zinc-500 text-xs">{u.email}</p>
+                            {u.losap_number && (
+                              <p className="text-zinc-600 text-xs font-mono">LOSAP: {u.losap_number}</p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {getAdminLevelBadge(u.admin_level)}
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => deleteMember(u.user_id)}
+                              disabled={deletingMember === u.user_id}
+                              className="bg-rose-600 hover:bg-rose-700"
+                            >
+                              {deletingMember === u.user_id ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-4 h-4" />
+                              )}
+                            </Button>
+                          </div>
+                        </div>
+                      ))
+                    ) : userSearch && !searching ? (
+                      <p className="text-zinc-500 text-sm text-center py-4">No results found</p>
+                    ) : (
+                      <p className="text-zinc-500 text-sm text-center py-4">Search for members above</p>
+                    )}
+                  </div>
+                </ScrollArea>
+
+                <div className="mt-6 p-4 bg-rose-500/10 rounded-sm border border-rose-500/20">
+                  <h4 className="text-rose-400 font-medium text-sm mb-2">Warning</h4>
+                  <p className="text-zinc-400 text-sm">
+                    Deleting a member will remove them from all apparatus crews, delete their sessions, and permanently remove their account. This action is logged for audit purposes.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </TabsContent>
+
           {/* Dashboard Configuration Tab */}
           <TabsContent value="dashboards" className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

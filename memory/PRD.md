@@ -164,6 +164,8 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 6. Dynamic dashboard widget rendering based on admin configuration
 
 ## Changelog
+- **Jan 11, 2025**: Major authentication overhaul - LOSAP login for members, email login for admins, removed Google OAuth, added password recovery, email invitations (MOCKED)
+- **Jan 11, 2025**: Added duplicate checking on signup (email, LOSAP, phone)
 - **Jan 11, 2025**: Added Global Admin features: apparatus types management (add/edit/delete) and member management (add/delete)
 - **Jan 11, 2025**: Renamed "Company" to "Station Number" throughout the app with proper ordering (Station Number → Station Name)
 - **Jan 11, 2025**: Added Role Change Audit Log feature to track all admin level changes

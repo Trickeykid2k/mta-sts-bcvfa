@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 
 // Pages
 import LoginPage from "@/pages/LoginPage";
+import SignupPage from "@/pages/SignupPage";
+import ResetPasswordPage from "@/pages/ResetPasswordPage";
 import AuthCallback from "@/pages/AuthCallback";
 import Dashboard from "@/pages/Dashboard";
 import Registration from "@/pages/Registration";
@@ -59,8 +61,8 @@ function ProtectedRoute({ children }) {
     );
   }
 
-  // Check if user needs to complete registration
-  if (user && !user.losap_number && location.pathname !== '/register') {
+  // Check if user needs to complete registration (skip for LOSAP-registered users)
+  if (user && !user.losap_number && !user.password_hash && location.pathname !== '/register') {
     navigate('/register', { replace: true });
     return null;
   }
@@ -88,6 +90,8 @@ function AppRouter() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/tv/:stationId" element={<TVDisplay />} />
       <Route
         path="/register"

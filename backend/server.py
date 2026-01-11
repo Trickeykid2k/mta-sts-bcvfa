@@ -13,6 +13,8 @@ from datetime import datetime, timezone, timedelta
 import httpx
 import json
 from enum import Enum
+import hashlib
+import secrets
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -31,6 +33,104 @@ api_router = APIRouter(prefix="/api")
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
+
+# ============ PASSWORD UTILITIES ============
+def hash_password(password: str) -> str:
+    """Hash a password using SHA-256 with salt"""
+    salt = secrets.token_hex(16)
+    hashed = hashlib.sha256((password + salt).encode()).hexdigest()
+    return f"{salt}:{hashed}"
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    """Verify a password against its hash"""
+    try:
+        salt, hashed = stored_hash.split(":")
+        return hashlib.sha256((password + salt).encode()).hexdigest() == hashed
+    except:
+        return False
+
+def generate_reset_token() -> str:
+    """Generate a secure password reset token"""
+    return secrets.token_urlsafe(32)
+
+
+# ============ MOCKED EMAIL SERVICE ============
+class MockedEmailService:
+    """Mocked email service that logs emails instead of sending them"""
+    
+    @staticmethod
+    async def send_email(to_email: str, subject: str, html_content: str) -> dict:
+        """Log email instead of sending (MOCKED)"""
+        now = datetime.now(timezone.utc).isoformat()
+        email_log = {
+            "email_id": f"email_{uuid.uuid4().hex[:12]}",
+            "to": to_email,
+            "subject": subject,
+            "html_content": html_content,
+            "status": "mocked",
+            "created_at": now
+        }
+        
+        # Store in database for admin viewing
+        await db.email_logs.insert_one(email_log)
+        
+        logger.info(f"[MOCKED EMAIL] To: {to_email}, Subject: {subject}")
+        logger.info(f"[MOCKED EMAIL] Content preview: {html_content[:200]}...")
+        
+        return {"status": "mocked", "email_id": email_log["email_id"], "message": "Email logged (not sent - mocked mode)"}
+    
+    @staticmethod
+    async def send_invitation(to_email: str, name: str, temp_password: str, frontend_url: str) -> dict:
+        """Send member invitation email (MOCKED)"""
+        subject = "Welcome to BCVFA Staffing System - Your Account"
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <div style="background: #1a1a1a; color: white; padding: 20px; text-align: center;">
+                <h1 style="color: #ef4444;">BCVFA Staffing System</h1>
+            </div>
+            <div style="padding: 20px; background: #f5f5f5;">
+                <h2>Welcome, {name}!</h2>
+                <p>An account has been created for you in the BCVFA Staffing System.</p>
+                <p><strong>Your login credentials:</strong></p>
+                <ul>
+                    <li>Username: Your LOSAP Number</li>
+                    <li>Temporary Password: <code style="background: #e0e0e0; padding: 2px 6px;">{temp_password}</code></li>
+                </ul>
+                <p>Please log in and change your password immediately.</p>
+                <a href="{frontend_url}" style="display: inline-block; background: #ef4444; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin-top: 10px;">Login Now</a>
+                <p style="margin-top: 20px; color: #666; font-size: 12px;">If you did not expect this email, please contact your system administrator.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await MockedEmailService.send_email(to_email, subject, html_content)
+    
+    @staticmethod
+    async def send_password_reset(to_email: str, name: str, reset_link: str) -> dict:
+        """Send password reset email (MOCKED)"""
+        subject = "BCVFA Staffing System - Password Reset Request"
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <div style="background: #1a1a1a; color: white; padding: 20px; text-align: center;">
+                <h1 style="color: #ef4444;">BCVFA Staffing System</h1>
+            </div>
+            <div style="padding: 20px; background: #f5f5f5;">
+                <h2>Password Reset Request</h2>
+                <p>Hello {name},</p>
+                <p>We received a request to reset your password. Click the button below to set a new password:</p>
+                <a href="{reset_link}" style="display: inline-block; background: #ef4444; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin-top: 10px;">Reset Password</a>
+                <p style="margin-top: 20px;">This link will expire in 1 hour.</p>
+                <p style="color: #666; font-size: 12px;">If you did not request this reset, please ignore this email or contact your administrator.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await MockedEmailService.send_email(to_email, subject, html_content)
+
+email_service = MockedEmailService()
 
 
 # ============ ENUMS ============

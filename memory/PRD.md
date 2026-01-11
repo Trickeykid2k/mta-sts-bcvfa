@@ -111,6 +111,12 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 - `GET /api/users/search` - Search users by name/email/LOSAP (NEW)
 - `PUT /api/users/{user_id}/admin-level` - Update user admin level
 - `GET /api/audit-logs` - Get role change audit history (NEW)
+- `GET /api/apparatus-types` - Get all apparatus types
+- `POST /api/apparatus-types` - Add new apparatus type (County-Wide)
+- `PUT /api/apparatus-types/{type_id}` - Update apparatus type name (County-Wide)
+- `DELETE /api/apparatus-types/{type_id}` - Delete apparatus type (County-Wide)
+- `POST /api/members` - Create new member (County-Wide)
+- `DELETE /api/members/{user_id}` - Delete member (County-Wide)
 - `GET /api/credentials/config` - Credential configuration
 - `GET /api/terms` - Terms and conditions
 - `POST /api/bulk/stations` - Bulk import stations (County-Wide)

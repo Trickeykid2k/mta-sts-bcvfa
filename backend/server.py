@@ -1792,12 +1792,13 @@ async def get_apparatus_types(user: UserBase = Depends(get_current_user)):
     """Get all apparatus types"""
     config = await db.apparatus_types.find_one({}, {"_id": 0})
     if not config:
-        # Default apparatus types
+        # Default apparatus types - Medic Units (ALS/BLS) cannot be cross-staffed
         default_types = [
             {"id": "engine", "name": "Engine", "description": "Fire suppression"},
             {"id": "truck", "name": "Truck", "description": "Ladder operations"},
             {"id": "squad", "name": "Squad", "description": "Rescue operations"},
-            {"id": "ambulance", "name": "Ambulance", "description": "EMS transport"},
+            {"id": "medic_als", "name": "Medic (ALS)", "description": "Advanced Life Support - No cross-staffing", "prefix": "Medic"},
+            {"id": "medic_bls", "name": "Ambulance (BLS)", "description": "Basic Life Support - No cross-staffing", "prefix": "Ambulance"},
             {"id": "rescue", "name": "Rescue", "description": "Technical rescue"},
             {"id": "tanker", "name": "Tanker", "description": "Water supply"},
             {"id": "brush", "name": "Brush", "description": "Wildland firefighting"},

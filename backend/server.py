@@ -1027,27 +1027,47 @@ async def join_apparatus(apparatus_id: str, user: UserBase = Depends(get_current
     if len(apparatus.get("current_crew", [])) >= apparatus.get("max_positions", 4):
         raise HTTPException(status_code=400, detail="Apparatus is fully staffed")
     
-    # Members can only join apparatus from their session station
+    # Check if this is a Medic Unit (ALS or BLS) - these cannot be cross-staffed
+    apparatus_type = apparatus.get("apparatus_type", "").lower()
+    is_medic_unit = apparatus_type in ["medic_als", "medic_bls", "ambulance", "medic"]
+    
+    # Members must have a session station selected and be a member of that station
     if user.admin_level == AdminLevel.MEMBER.value:
         if not user.current_session_station_id:
             raise HTTPException(status_code=400, detail="Please select a station for this session first")
-        if apparatus.get("station_id") != user.current_session_station_id:
+        
+        # Check if user is an approved member of the apparatus's station
+        apparatus_company_id = apparatus.get("company_id")
+        if apparatus_company_id not in user.company_ids:
+            raise HTTPException(status_code=403, detail="You must be an approved member of this station to join its apparatus")
+        
+        # Check session station matches apparatus station
+        if apparatus.get("company_id") != user.current_session_station_id:
             raise HTTPException(status_code=400, detail="You can only join apparatus from your current session station")
     
     # Get all apparatus the user is currently on
     user_current_apparatus = await db.apparatus.find({"current_crew": user.user_id}, {"_id": 0}).to_list(100)
     
-    # Check cross-staffing limit (max 2 apparatus, excluding ambulances)
-    non_ambulance_count = sum(1 for a in user_current_apparatus if a.get("apparatus_type", "").lower() != "ambulance")
-    is_ambulance = apparatus.get("apparatus_type", "").lower() == "ambulance"
+    # Medic Units (ALS/BLS) cannot be cross-staffed at all
+    if is_medic_unit and len(user_current_apparatus) > 0:
+        raise HTTPException(status_code=400, detail="Medic Units cannot be cross-staffed. Leave your current apparatus first.")
     
-    if not is_ambulance and non_ambulance_count >= 2:
-        raise HTTPException(status_code=400, detail="Maximum of 2 non-ambulance apparatus allowed per member (cross-staffing limit)")
+    # If user is already on a Medic Unit, they can't join anything else
+    on_medic_unit = any(
+        a.get("apparatus_type", "").lower() in ["medic_als", "medic_bls", "ambulance", "medic"]
+        for a in user_current_apparatus
+    )
+    if on_medic_unit:
+        raise HTTPException(status_code=400, detail="You are on a Medic Unit and cannot cross-staff. Leave it first.")
+    
+    # Check cross-staffing limit (max 2 apparatus for non-medic units)
+    if len(user_current_apparatus) >= 2:
+        raise HTTPException(status_code=400, detail="Maximum of 2 apparatus allowed per member (cross-staffing limit)")
     
     # Cross-staffing must be from same station (for members)
     if user.admin_level == AdminLevel.MEMBER.value and len(user_current_apparatus) > 0:
-        current_stations = set(a.get("station_id") for a in user_current_apparatus)
-        if apparatus.get("station_id") not in current_stations and len(current_stations) > 0:
+        current_companies = set(a.get("company_id") for a in user_current_apparatus)
+        if apparatus.get("company_id") not in current_companies:
             raise HTTPException(status_code=400, detail="Cross-staffing is only allowed within the same station")
     
     now = datetime.now(timezone.utc).isoformat()

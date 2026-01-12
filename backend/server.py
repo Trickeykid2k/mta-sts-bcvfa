@@ -153,6 +153,9 @@ class NotificationType(str, Enum):
     INCIDENT = "incident"
     APPROVAL_REQUEST = "approval_request"
     TIMER_FOLLOWUP = "timer_followup"
+    MEMBERSHIP_REQUEST = "membership_request"
+    MEMBERSHIP_APPROVED = "membership_approved"
+    MEMBERSHIP_DENIED = "membership_denied"
 
 class PassOnLogType(str, Enum):
     ALL = "all"

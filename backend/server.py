@@ -756,20 +756,20 @@ async def change_password(data: ChangePasswordRequest, user: UserBase = Depends(
     return {"message": "Password changed successfully"}
 
 @api_router.post("/auth/select-session-station")
-async def select_session_station(station_id: str = Query(...), user: UserBase = Depends(get_current_user)):
+async def select_session_station(company_id: str = Query(..., description="Station/Company ID"), user: UserBase = Depends(get_current_user)):
     """Select station for current session - members only see their affiliated stations"""
-    # Check if user is affiliated with this station
-    station = await db.stations.find_one({"station_id": station_id}, {"_id": 0})
-    if not station:
+    # Check if station exists
+    company = await db.companies.find_one({"company_id": company_id}, {"_id": 0})
+    if not company:
         raise HTTPException(status_code=404, detail="Station not found")
     
-    # Members can only select stations they're affiliated with
-    if user.admin_level == AdminLevel.MEMBER:
-        if station.get("company_id") not in user.company_ids:
-            raise HTTPException(status_code=403, detail="You can only select stations you are affiliated with")
+    # Members can only select stations they're affiliated with (approved membership)
+    if user.admin_level == AdminLevel.MEMBER.value:
+        if company_id not in user.company_ids:
+            raise HTTPException(status_code=403, detail="You must be an approved member of this station. Use 'Join Station' to request membership.")
     
     # If changing stations, remove from current crews
-    if user.current_session_station_id and user.current_session_station_id != station_id:
+    if user.current_session_station_id and user.current_session_station_id != company_id:
         await db.apparatus.update_many(
             {"current_crew": user.user_id},
             {"$pull": {"current_crew": user.user_id}}
@@ -778,7 +778,229 @@ async def select_session_station(station_id: str = Query(...), user: UserBase = 
     # Update session station
     await db.users.update_one(
         {"user_id": user.user_id},
-        {"$set": {"current_session_station_id": station_id, "updated_at": datetime.now(timezone.utc).isoformat()}}
+        {"$set": {"current_session_station_id": company_id, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    updated_user = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})
+    updated_user.pop("password_hash", None)
+    return updated_user
+
+
+# ============ STATION MEMBERSHIP REQUESTS ============
+@api_router.post("/station-membership/request")
+async def request_station_membership(
+    company_id: str = Query(..., description="Station to request membership for"),
+    user: UserBase = Depends(get_current_user)
+):
+    """Request to join a station"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Check if station exists
+    company = await db.companies.find_one({"company_id": company_id}, {"_id": 0})
+    if not company:
+        raise HTTPException(status_code=404, detail="Station not found")
+    
+    # Check if already a member
+    if company_id in user.company_ids:
+        raise HTTPException(status_code=400, detail="You are already a member of this station")
+    
+    # Check for existing pending request
+    existing = await db.station_membership_requests.find_one({
+        "user_id": user.user_id,
+        "company_id": company_id,
+        "status": "pending"
+    })
+    if existing:
+        raise HTTPException(status_code=400, detail="You already have a pending request for this station")
+    
+    # Create request
+    request_id = f"smr_{uuid.uuid4().hex[:12]}"
+    request_doc = {
+        "request_id": request_id,
+        "user_id": user.user_id,
+        "user_name": user.name,
+        "user_email": user.email,
+        "user_losap": user.losap_number,
+        "company_id": company_id,
+        "company_name": company.get("name"),
+        "status": "pending",
+        "created_at": now
+    }
+    
+    await db.station_membership_requests.insert_one(request_doc)
+    
+    # Notify station officers
+    station_officers = await db.users.find({
+        "company_ids": company_id,
+        "admin_level": {"$in": ["station", "officer", "county_wide", "district"]}
+    }, {"_id": 0, "user_id": 1}).to_list(100)
+    
+    officer_ids = [o["user_id"] for o in station_officers]
+    
+    if officer_ids:
+        notification = {
+            "notification_id": f"notif_{uuid.uuid4().hex[:8]}",
+            "notification_type": NotificationType.MEMBERSHIP_REQUEST.value,
+            "title": "Station Membership Request",
+            "message": f"{user.name} has requested to join {company.get('name')}",
+            "sender_id": user.user_id,
+            "target_type": "users",
+            "target_ids": officer_ids,
+            "metadata": {"request_id": request_id, "company_id": company_id},
+            "is_read": False,
+            "created_at": now
+        }
+        await db.notifications.insert_one(notification)
+        
+        # Send to each officer via WebSocket
+        for officer_id in officer_ids:
+            await manager.send_personal({"type": "notification", "notification": notification}, officer_id)
+    
+    return {"message": "Membership request submitted", "request_id": request_id}
+
+@api_router.get("/station-membership/requests")
+async def get_membership_requests(
+    company_id: Optional[str] = None,
+    status: Optional[str] = "pending",
+    user: UserBase = Depends(get_current_user)
+):
+    """Get station membership requests (for station officers)"""
+    query = {}
+    
+    if status:
+        query["status"] = status
+    
+    # Members can only see their own requests
+    if user.admin_level == AdminLevel.MEMBER.value:
+        query["user_id"] = user.user_id
+    elif company_id:
+        # Officers can filter by station
+        if company_id not in user.company_ids and user.admin_level not in [AdminLevel.COUNTY_WIDE.value, AdminLevel.DISTRICT.value]:
+            raise HTTPException(status_code=403, detail="You can only view requests for stations you manage")
+        query["company_id"] = company_id
+    elif user.admin_level in [AdminLevel.STATION.value, AdminLevel.OFFICER.value]:
+        # Station/Officer level only see requests for their stations
+        query["company_id"] = {"$in": user.company_ids}
+    
+    requests = await db.station_membership_requests.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return requests
+
+@api_router.post("/station-membership/requests/{request_id}/approve")
+async def approve_membership_request(
+    request_id: str,
+    user: UserBase = Depends(require_admin_level(AdminLevel.OFFICER))
+):
+    """Approve a station membership request (Station officers+)"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    request_doc = await db.station_membership_requests.find_one({"request_id": request_id}, {"_id": 0})
+    if not request_doc:
+        raise HTTPException(status_code=404, detail="Request not found")
+    
+    if request_doc["status"] != "pending":
+        raise HTTPException(status_code=400, detail="Request has already been processed")
+    
+    # Check if user has authority over this station
+    if user.admin_level not in [AdminLevel.COUNTY_WIDE.value, AdminLevel.DISTRICT.value]:
+        if request_doc["company_id"] not in user.company_ids:
+            raise HTTPException(status_code=403, detail="You can only approve requests for stations you manage")
+    
+    # Update request status
+    await db.station_membership_requests.update_one(
+        {"request_id": request_id},
+        {"$set": {"status": "approved", "processed_by": user.user_id, "processed_at": now}}
+    )
+    
+    # Add user to station
+    await db.users.update_one(
+        {"user_id": request_doc["user_id"]},
+        {"$addToSet": {"company_ids": request_doc["company_id"]}, "$set": {"updated_at": now}}
+    )
+    
+    # Notify the requester
+    notification = {
+        "notification_id": f"notif_{uuid.uuid4().hex[:8]}",
+        "notification_type": NotificationType.MEMBERSHIP_APPROVED.value,
+        "title": "Membership Approved",
+        "message": f"Your request to join {request_doc['company_name']} has been approved!",
+        "sender_id": user.user_id,
+        "target_type": "user",
+        "target_ids": [request_doc["user_id"]],
+        "is_read": False,
+        "created_at": now
+    }
+    await db.notifications.insert_one(notification)
+    await manager.send_personal({"type": "notification", "notification": notification}, request_doc["user_id"])
+    
+    return {"message": "Membership approved"}
+
+@api_router.post("/station-membership/requests/{request_id}/deny")
+async def deny_membership_request(
+    request_id: str,
+    reason: Optional[str] = None,
+    user: UserBase = Depends(require_admin_level(AdminLevel.OFFICER))
+):
+    """Deny a station membership request (Station officers+)"""
+    now = datetime.now(timezone.utc).isoformat()
+    
+    request_doc = await db.station_membership_requests.find_one({"request_id": request_id}, {"_id": 0})
+    if not request_doc:
+        raise HTTPException(status_code=404, detail="Request not found")
+    
+    if request_doc["status"] != "pending":
+        raise HTTPException(status_code=400, detail="Request has already been processed")
+    
+    # Check authority
+    if user.admin_level not in [AdminLevel.COUNTY_WIDE.value, AdminLevel.DISTRICT.value]:
+        if request_doc["company_id"] not in user.company_ids:
+            raise HTTPException(status_code=403, detail="You can only deny requests for stations you manage")
+    
+    # Update request status
+    await db.station_membership_requests.update_one(
+        {"request_id": request_id},
+        {"$set": {"status": "denied", "processed_by": user.user_id, "processed_at": now, "deny_reason": reason}}
+    )
+    
+    # Notify the requester
+    notification = {
+        "notification_id": f"notif_{uuid.uuid4().hex[:8]}",
+        "notification_type": NotificationType.MEMBERSHIP_DENIED.value,
+        "title": "Membership Request Denied",
+        "message": f"Your request to join {request_doc['company_name']} was not approved." + (f" Reason: {reason}" if reason else ""),
+        "sender_id": user.user_id,
+        "target_type": "user",
+        "target_ids": [request_doc["user_id"]],
+        "is_read": False,
+        "created_at": now
+    }
+    await db.notifications.insert_one(notification)
+    await manager.send_personal({"type": "notification", "notification": notification}, request_doc["user_id"])
+    
+    return {"message": "Membership denied"}
+
+@api_router.delete("/station-membership/{company_id}")
+async def leave_station(company_id: str, user: UserBase = Depends(get_current_user)):
+    """Leave a station (remove from station membership)"""
+    if company_id not in user.company_ids:
+        raise HTTPException(status_code=400, detail="You are not a member of this station")
+    
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Remove from any apparatus at this station
+    await db.apparatus.update_many(
+        {"company_id": company_id, "current_crew": user.user_id},
+        {"$pull": {"current_crew": user.user_id}}
+    )
+    
+    # Clear session station if it was this station
+    update_fields = {"updated_at": now}
+    if user.current_session_station_id == company_id:
+        update_fields["current_session_station_id"] = None
+    
+    # Remove from station membership
+    await db.users.update_one(
+        {"user_id": user.user_id},
+        {"$pull": {"company_ids": company_id}, "$set": update_fields}
     )
     
     updated_user = await db.users.find_one({"user_id": user.user_id}, {"_id": 0})

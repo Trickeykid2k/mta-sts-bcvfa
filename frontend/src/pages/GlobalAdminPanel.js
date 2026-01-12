@@ -1594,6 +1594,28 @@ export default function GlobalAdminPanel() {
                       </div>
                     </div>
 
+                    {/* Station Memberships */}
+                    <div className="mb-6 p-4 bg-zinc-900/50 rounded-sm border border-white/5">
+                      <h4 className="text-white font-medium mb-3 flex items-center gap-2">
+                        <Building2 className="w-4 h-4 text-blue-500" />
+                        Station Memberships ({selectedUser.company_ids?.length || 0})
+                      </h4>
+                      {selectedUser.company_ids?.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {selectedUser.company_ids.map((compId) => {
+                            const station = companies.find(c => c.company_id === compId);
+                            return (
+                              <Badge key={compId} className="bg-blue-500/20 text-blue-400 border-blue-500/30">
+                                {station?.name || compId}
+                              </Badge>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-zinc-500 text-sm">No station memberships</p>
+                      )}
+                    </div>
+
                     {/* Admin Level Assignment */}
                     <div className="border-t border-white/5 pt-6">
                       <h4 className="text-white font-medium mb-4 flex items-center gap-2">

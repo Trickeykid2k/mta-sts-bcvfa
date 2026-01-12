@@ -805,7 +805,24 @@ export default function GlobalAdminPanel() {
                         )}
 
                         {importType === 'apparatus' && (
-                          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                          <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
+                            <Select
+                              value={entry.company_id}
+                              onValueChange={(value) => {
+                                // Auto-set station_id to match company_id for simplicity
+                                updateEntry(index, 'company_id', value);
+                                updateEntry(index, 'station_id', value);
+                              }}
+                            >
+                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
+                                <SelectValue placeholder="Station *" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-zinc-900 border-zinc-800">
+                                {companies.map(c => (
+                                  <SelectItem key={c.company_id} value={c.company_id}>{c.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                             <Input
                               placeholder="Apparatus Name *"
                               value={entry.name}
@@ -821,48 +838,24 @@ export default function GlobalAdminPanel() {
                               </SelectTrigger>
                               <SelectContent className="bg-zinc-900 border-zinc-800">
                                 {apparatusTypes.map(t => (
-                                  <SelectItem key={t} value={t}>{t}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <Select
-                              value={entry.company_id}
-                              onValueChange={(value) => updateEntry(index, 'company_id', value)}
-                            >
-                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
-                                <SelectValue placeholder="Station Number *" />
-                              </SelectTrigger>
-                              <SelectContent className="bg-zinc-900 border-zinc-800">
-                                {companies.map(c => (
-                                  <SelectItem key={c.company_id} value={c.company_id}>{c.name}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <Select
-                              value={entry.station_id}
-                              onValueChange={(value) => updateEntry(index, 'station_id', value)}
-                            >
-                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
-                                <SelectValue placeholder="Station *" />
-                              </SelectTrigger>
-                              <SelectContent className="bg-zinc-900 border-zinc-800">
-                                {stations.map(s => (
-                                  <SelectItem key={s.station_id} value={s.station_id}>{s.name}</SelectItem>
+                                  <SelectItem key={typeof t === 'string' ? t : t.id} value={typeof t === 'string' ? t : t.name}>
+                                    {typeof t === 'string' ? t : t.name}
+                                  </SelectItem>
                                 ))}
                               </SelectContent>
                             </Select>
                             <Input
                               type="number"
-                              placeholder="Max Positions"
-                              value={entry.max_positions}
-                              onChange={(e) => updateEntry(index, 'max_positions', e.target.value)}
+                              placeholder="Positions"
+                              value={entry.max_positions || 4}
+                              onChange={(e) => updateEntry(index, 'max_positions', parseInt(e.target.value) || 4)}
                               className="bg-zinc-950 border-zinc-800 w-24"
                             />
                             <Select
-                              value={entry.status}
+                              value={entry.status || 'off_duty'}
                               onValueChange={(value) => updateEntry(index, 'status', value)}
                             >
-                              <SelectTrigger className="bg-zinc-950 border-zinc-800 w-28">
+                              <SelectTrigger className="bg-zinc-950 border-zinc-800">
                                 <SelectValue placeholder="Status" />
                               </SelectTrigger>
                               <SelectContent className="bg-zinc-900 border-zinc-800">

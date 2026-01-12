@@ -51,7 +51,7 @@ function StationSelectionModal({ user, companies, onSelect, loading }) {
             You are not a member of any station. You must request to join a station before you can access the dashboard.
           </p>
           <p className="text-zinc-500 text-sm">
-            Use the "Join Station" button below to request membership.
+            Use the &quot;Join Station&quot; button below to request membership.
           </p>
         </div>
       </div>

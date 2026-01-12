@@ -164,6 +164,10 @@ Build an app for the Baltimore County Volunteer Firefighter's Association's memb
 6. Dynamic dashboard widget rendering based on admin configuration
 
 ## Changelog
+- **Jan 11, 2025**: Redefined Ambulance to Medic Unit with ALS (prefix "Medic") and BLS (prefix "Ambulance") - no cross-staffing allowed
+- **Jan 11, 2025**: Added station membership system - members must request to join stations, approved by station officers
+- **Jan 11, 2025**: Dashboard requires station selection for members - only shows that station's apparatus
+- **Jan 11, 2025**: Added "Join Station" feature on dashboard for requesting station membership
 - **Jan 11, 2025**: Major authentication overhaul - LOSAP login for members, email login for admins, removed Google OAuth, added password recovery, email invitations (MOCKED)
 - **Jan 11, 2025**: Added duplicate checking on signup (email, LOSAP, phone)
 - **Jan 11, 2025**: Added Global Admin features: apparatus types management (add/edit/delete) and member management (add/delete)

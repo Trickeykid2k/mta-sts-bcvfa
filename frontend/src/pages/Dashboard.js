@@ -67,7 +67,7 @@ function StationSelectionModal({ user, companies, onSelect, loading }) {
             Select Your Station
           </h2>
           <p className="text-zinc-400">
-            Choose the station you're currently at for this session
+            Choose the station you are currently at for this session
           </p>
         </div>
         

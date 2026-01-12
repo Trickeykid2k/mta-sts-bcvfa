@@ -67,6 +67,12 @@ export default function GlobalAdminPanel() {
   const [editingType, setEditingType] = useState(null);
   const [savingType, setSavingType] = useState(false);
 
+  // Apparatus management states
+  const [apparatusList, setApparatusList] = useState([]);
+  const [newApparatus, setNewApparatus] = useState({ name: '', apparatus_type: '', company_id: '', max_positions: 4 });
+  const [editingApparatus, setEditingApparatus] = useState(null);
+  const [savingApparatus, setSavingApparatus] = useState(false);
+
   // New member states
   const [newMember, setNewMember] = useState({ email: '', name: '', losap_number: '', phone: '', admin_level: 'member' });
   const [creatingMember, setCreatingMember] = useState(false);
@@ -74,7 +80,7 @@ export default function GlobalAdminPanel() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [compRes, batRes, staRes, configsRes, widgetTypesRes, staffingRes, usersRes, auditRes, typesRes] = await Promise.all([
+      const [compRes, batRes, staRes, configsRes, widgetTypesRes, staffingRes, usersRes, auditRes, typesRes, apparatusRes] = await Promise.all([
         fetch(`${API}/companies`, { credentials: 'include' }),
         fetch(`${API}/battalions`, { credentials: 'include' }),
         fetch(`${API}/stations`, { credentials: 'include' }),
@@ -84,6 +90,7 @@ export default function GlobalAdminPanel() {
         fetch(`${API}/users`, { credentials: 'include' }),
         fetch(`${API}/audit-logs?limit=100`, { credentials: 'include' }),
         fetch(`${API}/apparatus-types`, { credentials: 'include' }),
+        fetch(`${API}/apparatus`, { credentials: 'include' }),
       ]);
 
       if (compRes.ok) setCompanies(await compRes.json());
